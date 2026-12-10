@@ -354,7 +354,7 @@ tr.r-crit td{background:var(--rojo2)}tr.r-crit td:first-child{box-shadow:inset 4
    ============================================================ */
 const SUPA_URL='https://ckjkdenwqicdjvodflba.supabase.co';
 const SUPA_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNramtkZW53cWljZGp2b2RmbGJhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzM2MDIzMzgsImV4cCI6MjA4OTE3ODMzOH0.7pd1oAevIWY81e0DTSMBFtzSECfQNa_mOqstG_UEj-0';
-const VERSION='3.33';
+const VERSION='3.34';
 const TEMAS=[['grafito','Grafito y salvia'],['noche','Azul noche'],['pizarra','Pizarra y champaña'],['claro','Claro cálido']];
 const aplicarTema=t=>{try{document.documentElement.dataset.tema=t||safeLS('qx_tema')||cfg('tema','claro')}catch(e){}};
 let sb=null;
@@ -2666,7 +2666,7 @@ function vCampana(){
    <div class="tile" style="cursor:default"><span class="tl">Con anticipo</span><b>${pp.filter(x=>!x.liq&&x.pag>0).length}</b><small>${pp.filter(x=>!x.pag).length} sin pago</small></div>
    <div class="tile" style="cursor:default"><span class="tl">Lentes</span><b>${lios.length}</b><small>${nSt} en stock · ${nF} por pedir</small></div>
   </div>
-  <div class="row" style="margin-bottom:10px"><input placeholder="Buscar paciente" value="${h(S.sub.cpQ||'')}" onchange="S.sub.cpQ=this.value;render()"><button class="btn sec" style="flex:0 0 auto" onclick="exportCampana()">Exportar</button><button class="btn sec" style="flex:0 0 auto" onclick="imprimirLiosCamp()">Pedido de lentes</button><button class="btn sec" style="flex:0 0 auto" onclick="imprimirDiaCamp('*')">Imprimir programación (todos los días)</button></div>
+  <div class="row" style="margin-bottom:10px"><input placeholder="Buscar paciente" value="${h(S.sub.cpQ||'')}" onchange="S.sub.cpQ=this.value;render()"><button class="btn sec" style="flex:0 0 auto" onclick="exportCampana()">Exportar</button><button class="btn sec" style="flex:0 0 auto" onclick="imprimirLiosCamp()">Pedido de lentes</button><button class="btn sec" style="flex:0 0 auto" onclick="imprimirDiaCamp('*')">Imprimir programación (todos los días)</button>${(can.cotizar()||can.programar())&&(S.campPac||[]).some(x=>x.campana_id!==c.id)?`<button class="btn" style="flex:0 0 auto" onclick="segundoOjoCamp()">＋ Segundo ojo de campañas anteriores</button>`:''}</div>
   ${can.programar()||can.cotizar()?'<div class="muted" style="margin-bottom:8px">Arrastra a un paciente con ⠿ para cambiarlo de día u ordenarlo; también puedes usar ▲ ▼ o escribir directamente su número de orden.</div>':''}`;
   const grupos=[...dias.map(d=>({k:d.fecha,t:fFecha(d.fecha),cupo:num(d.cupo)})),{k:'',t:'Sin día asignado',cupo:0}];
   html+=grupos.map(g=>{const full=pp.filter(x=>(x.p.dia||'')===g.k);const l=full.filter(x=>!qq||(x.p.paciente_nombre||'').toLowerCase().includes(qq));const rix=id=>full.findIndex(y=>y.p.id===id);if(!l.length&&g.k==='')return '';
@@ -2708,6 +2708,44 @@ function enviarCampana(cid){
     const rows=sel.map(([i,o])=>{const it=c.items[i],l=it.lio?.[o];return {campana_id:camp.id,cotizacion_id:c.id,item:i,paciente_nombre:c.paciente_nombre,telefono:c.telefono1||null,expediente:c.expediente||null,ojo:o,procedimiento:it.nombre,lio_tipo:l?normTipo(l.nombre)||String(l.nombre).replace(/^LIO /i,''):null,lio_poder:l&&l.poder!==''&&l.poder!=null?num(String(l.poder).replace(/[^\d.\-]/g,'')):null,lio_modelo:l&&l.poder!==''&&l.poder!=null?(cfg('lio_modelo_calculo','')||null):null,lio_constante:l&&l.poder!==''&&l.poder!=null?constDe(cfg('lio_modelo_calculo','')):null,monto_total:costoOjoCot(c,i,o),dia,notas:m.querySelector('#cpN').value||null,comprobantes:[],creado_por:S.user.nombre}});
     try{await q(sb.from('qx_campana_pacientes').insert(rows),'Enviar a campaña');await logA('campana_alta','qx_cotizaciones',c.id,{campana:camp.nombre,ojos:rows.length});
       m.remove();toast('Enviado a '+camp.nombre);await loadAll();document.querySelectorAll('.modal').forEach(x=>x.remove());render()}catch(e){}};
+}
+/* Pacientes de campañas anteriores a los que les falta el otro ojo: se agregan a la campaña activa sin tocar su registro anterior */
+function segundoOjoCamp(){
+  const camp=campActiva();if(!camp)return;const otra=o=>o==='OD'?'OI':o==='OI'?'OD':null;
+  const key=x=>normTxt(x.paciente_nombre).replace(/\s+/g,' ').trim();
+  const todos=(S.campPac||[]),per={};
+  todos.forEach(x=>{const k=key(x);(per[k]=per[k]||{nom:x.paciente_nombre,rows:[]}).rows.push(x)});
+  const cand=[];Object.values(per).forEach(g=>{const prev=g.rows.filter(x=>x.campana_id!==camp.id);if(!prev.length)return;
+    const ojos=new Set(g.rows.map(x=>x.ojo));const base=prev.slice().sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)))[0];
+    ['OD','OI'].filter(o=>!ojos.has(o)).forEach(o=>{if(!prev.some(x=>x.ojo===otra(o)))return;
+      const cot=(S.cots||[]).find(c=>c.id===base.cotizacion_id);let item=base.item,lio=null,enCot=false;
+      if(cot)(cot.items||[]).forEach((it,i)=>{if(it.categoria==='cirugia'&&(it.ojos||[]).includes(o)){enCot=true;item=i;lio=it.lio?.[o]||null}});
+      const campAnt=(S.camps||[]).find(c=>c.id===base.campana_id);
+      cand.push({k:g.nom+'|'+o,nom:g.nom,ojo:o,base,item,lio,enCot,ant:campAnt?.nombre||'campaña anterior',hecho:prev.filter(x=>x.ojo===otra(o)).map(x=>x.dia?fCorta(x.dia):'sin día').join(', ')})})});
+  cand.sort((a,b)=>Number(b.enCot)-Number(a.enCot)||a.nom.localeCompare(b.nom));
+  const dias=diasCamp(camp),usado=f=>todos.filter(p=>p.campana_id===camp.id&&p.dia===f).length;
+  const m=modal(`${mhead('Segundo ojo · '+h(camp.nombre))}<div class="muted">Pacientes de campañas anteriores a los que les falta el otro ojo. Se <b>agregan</b> a esta campaña; su registro en la campaña anterior no se toca. Marcados de inicio los que ya traían ese ojo en su cotización.</div>
+   <input id="soQ" placeholder="Buscar paciente" style="margin:8px 0"><div class="row" style="gap:8px;margin-bottom:6px"><button type="button" class="btn sm sec" id="soT">Marcar todos</button><button type="button" class="btn sm sec" id="soN">Quitar todos</button><span class="muted" id="soC" style="align-self:center"></span></div>
+   <div id="soL" style="max-height:45vh;overflow:auto"></div>
+   <div class="grid2"><div><label for="soD">Día quirúrgico</label><select id="soD"><option value="">Asignar después</option>${dias.map(d=>`<option value="${d.fecha}">${fFecha(d.fecha)} · ${usado(d.fecha)}${num(d.cupo)?'/'+d.cupo:''}</option>`).join('')}</select></div>
+   <div><label for="soM">Total por ojo</label><input id="soM" type="number" inputmode="decimal" placeholder="El mismo de su campaña anterior"></div></div>
+   <div class="acts"><button class="btn" id="ok">Agregar a la campaña con PIN</button></div>`);
+  const marcados=new Set(cand.filter(x=>x.enCot).map(x=>x.k));
+  const draw=()=>{const t=normTxt(m.querySelector('#soQ').value);const l=cand.filter(x=>!t||normTxt(x.nom).includes(t));
+    m.querySelector('#soL').innerHTML=l.map(x=>`<label class="chk" style="display:flex;gap:8px;padding:6px 0;border-bottom:1px solid var(--linea)"><input type="checkbox" data-k="${h(x.k)}" ${marcados.has(x.k)?'checked':''}><span><b>${h(x.nom)}</b> · agregar <b>${x.ojo}</b>${x.lio?.poder?' · LIO '+h(x.lio.poder)+' D':''} ${x.enCot?'<span class="pill p-verde">cotizado</span>':'<span class="pill p-neutro">no estaba en su cotización</span>'}<div class="muted">${h(otra(x.ojo))} en ${h(x.ant)} (${h(x.hecho)})${x.base.telefono?' · '+h(fmtTel(x.base.telefono)):''}</div></span></label>`).join('')||'<div class="muted">No hay pacientes de campañas anteriores con un ojo pendiente.</div>';
+    m.querySelectorAll('#soL [data-k]').forEach(i=>i.onchange=()=>{i.checked?marcados.add(i.dataset.k):marcados.delete(i.dataset.k);m.querySelector('#soC').textContent=marcados.size+' seleccionado(s)'});
+    m.querySelector('#soC').textContent=marcados.size+' seleccionado(s)'};
+  m.querySelector('#soQ').oninput=draw;m.querySelector('#soT').onclick=()=>{cand.forEach(x=>marcados.add(x.k));draw()};m.querySelector('#soN').onclick=()=>{marcados.clear();draw()};draw();
+  m.querySelector('#ok').onclick=async()=>{const sel=cand.filter(x=>marcados.has(x.k));if(!sel.length)return toast('Elige al menos un paciente',true);
+    const dia=m.querySelector('#soD').value||null,d=dias.find(x=>x.fecha===dia),tot=m.querySelector('#soM').value.trim();
+    if(d&&num(d.cupo)&&usado(dia)+sel.length>num(d.cupo)&&!await confirmar(`Ese día quedaría con ${usado(dia)+sel.length} de ${d.cupo} de cupo. ¿Agregar de todos modos?`))return;
+    if(!await pedirPIN('Agregar '+sel.length+' ojo(s) a '+camp.nombre))return;
+    const pod=x=>x.lio&&x.lio.poder!==''&&x.lio.poder!=null?num(String(x.lio.poder).replace(/[^\d.\-]/g,'')):null;
+    const rows=sel.map(x=>({campana_id:camp.id,cotizacion_id:x.base.cotizacion_id,item:x.item,paciente_nombre:x.base.paciente_nombre,telefono:x.base.telefono||null,expediente:x.base.expediente||null,ojo:x.ojo,
+      procedimiento:x.base.procedimiento,lio_tipo:x.lio?(normTipo(x.lio.nombre)||x.base.lio_tipo):x.base.lio_tipo,lio_poder:pod(x),lio_modelo:pod(x)!=null?(cfg('lio_modelo_calculo','')||null):null,lio_constante:pod(x)!=null?constDe(cfg('lio_modelo_calculo','')):null,
+      monto_total:tot!==''?num(tot):num(x.base.monto_total),dia,notas:'Segundo ojo · primer ojo ('+otra(x.ojo)+') en '+x.ant,creado_por:S.user.nombre}));
+    try{await q(sb.from('qx_campana_pacientes').insert(rows),'Agregar segundo ojo');await logA('campana_alta','qx_campana_pacientes',null,{campana:camp.nombre,segundo_ojo:rows.length});
+      m.remove();toast(rows.length+' ojo(s) agregados a '+camp.nombre);await loadAll();render()}catch(e){}};
 }
 function pagoCampana(id){
   const p=S.campPac.find(x=>x.id===id),f=pagoCamp(p);
