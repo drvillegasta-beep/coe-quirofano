@@ -87,6 +87,9 @@ td{padding:8px 6px;border-bottom:1px solid var(--linea);vertical-align:middle}
 .modal .box{background:var(--card);width:100%;max-width:760px;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom))}
 @media(min-width:700px){.modal .box{border-radius:18px}}
 .modal .box.sm{max-width:380px}
+.modal .box.xl{max-width:1150px}
+.pvT{width:100%;border-collapse:collapse;font-size:13px}.pvT td,.pvT th{border-bottom:1px solid var(--linea);padding:4px;vertical-align:top;text-align:left}.pvT select,.pvT input{padding:4px;font-size:13px;min-height:0}
+.kpi.clic{cursor:pointer;border-radius:10px;padding:4px 8px}.kpi.clic:hover{background:var(--bg)}.kpi.on{outline:2px solid var(--azul,#2563eb)}
 .mhead{display:flex;align-items:center;gap:8px;margin-bottom:6px}
 .mhead h3{flex:1;margin:0;font-size:18px}
 .x{border:0;background:var(--fondo);border-radius:50%;width:34px;height:34px;font-size:18px}
@@ -354,7 +357,7 @@ tr.r-crit td{background:var(--rojo2)}tr.r-crit td:first-child{box-shadow:inset 4
    ============================================================ */
 const SUPA_URL='https://ckjkdenwqicdjvodflba.supabase.co';
 const SUPA_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNramtkZW53cWljZGp2b2RmbGJhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzM2MDIzMzgsImV4cCI6MjA4OTE3ODMzOH0.7pd1oAevIWY81e0DTSMBFtzSECfQNa_mOqstG_UEj-0';
-const VERSION='3.36';
+const VERSION='3.37';
 const TEMAS=[['grafito','Grafito y salvia'],['noche','Azul noche'],['pizarra','Pizarra y champaña'],['claro','Claro cálido']];
 const aplicarTema=t=>{try{document.documentElement.dataset.tema=t||safeLS('qx_tema')||cfg('tema','claro')}catch(e){}};
 let sb=null;
@@ -2756,42 +2759,129 @@ function segundoOjoCamp(){
    CONTROL DE CAMPAÑAS: pagos, comprobantes y operados de todas las campañas
    ============================================================ */
 const cpKey=x=>normTxt(x.paciente_nombre).replace(/\(.*?\)/g,'').replace(/[^a-zñ ]/g,' ').replace(/\s+/g,' ').trim();
-function cpPersonas(){const camps=(S.camps||[]).slice().sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at)));const num_=id=>camps.findIndex(c=>c.id===id)+1;
+function cpPersonas(rf){const camps=(S.camps||[]).slice().sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at)));const num_=id=>camps.findIndex(c=>c.id===id)+1;
   const per={};(S.campPac||[]).forEach(p=>{const k=cpKey(p);const g=per[k]=per[k]||{k,nom:p.paciente_nombre,rows:[]};g.rows.push({p,...pagoCamp(p),cn:num_(p.campana_id),camp:camps.find(c=>c.id===p.campana_id)})});
-  return Object.values(per).map(g=>{g.rows.sort((a,b)=>a.cn-b.cn||String(a.p.ojo).localeCompare(String(b.p.ojo)));const r=g.rows;
+  return Object.values(per).map(g=>(rf&&(g.rows=g.rows.filter(rf)),g)).filter(g=>g.rows.length).map(g=>{g.rows.sort((a,b)=>a.cn-b.cn||String(a.p.ojo).localeCompare(String(b.p.ojo)));const r=g.rows;
     g.camps=[...new Set(r.map(x=>x.cn))];g.pag=r.reduce((a,x)=>a+x.pag,0);g.saldo=r.reduce((a,x)=>a+x.saldo,0);
     g.conPago=r.some(x=>x.pag>0);g.liq=r.some(x=>x.pag>0)&&r.filter(x=>x.pag>0).every(x=>x.liq);g.oper=r.filter(x=>x.p.operado).length;
     g.rech=r.reduce((a,x)=>a+(x.p.comprobantes||[]).filter(c=>c.rechazado_por).length,0);g.porComp=r.reduce((a,x)=>a+(x.p.comprobantes||[]).filter(c=>!c.rechazado_por&&!c.validado_por).length,0);
     g.ncomp=r.reduce((a,x)=>a+(x.p.comprobantes||[]).length,0);g.tels=[...new Set(r.flatMap(x=>telsCamp(x.p)))];return g}).sort((a,b)=>a.nom.localeCompare(b.nom))}
+const CC_GRP={pago:['Con anticipo',x=>x.pag>0],liq:['Liquidados',x=>x.liq],saldo:['Con saldo pendiente',x=>x.pag>0&&!x.liq],porcomp:['Comprobantes por revisar',x=>(x.p.comprobantes||[]).some(c=>!c.rechazado_por&&!c.validado_por)],rech:['No corresponden',x=>(x.p.comprobantes||[]).some(c=>c.rechazado_por)],oper:['Operados',x=>x.p.operado],nooper:['Con anticipo y no operados',x=>x.pag>0&&!x.p.operado],sinpago:['Sin pago',x=>!(x.pag>0),g=>!g.conPago],todos:['Todos',()=>true],
+  cok:['✓ Anticipo y programado',x=>x.pag>0&&!!x.p.dia],csp:['⚠ Anticipo sin programar',x=>x.pag>0&&!x.p.dia],csa:['⚠ Programado sin anticipo',x=>!(x.pag>0)&&!!x.p.dia]};
+function ccIr(cn,f){Object.assign(S.sub,{ccC:String(cn),ccF:f,ccD:'',ccO:'',ccQ:'',ccOpen:''});render();setTimeout(()=>{const e=document.getElementById('ccLista');if(e)e.scrollIntoView({behavior:'smooth',block:'start'})},60)}
 function vControlCamp(){
   const camps=(S.camps||[]).slice().sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at)));
-  const P=cpPersonas(),f=S.sub.ccF||'pago',fc=S.sub.ccC||'todas',fo=S.sub.ccO||'',fd=S.sub.ccD||'',qq=normTxt(S.sub.ccQ||'');
-  const grp={pago:['Con anticipo',g=>g.conPago],liq:['Liquidados',g=>g.liq],saldo:['Con saldo pendiente',g=>g.conPago&&!g.liq],porcomp:['Comprobantes por revisar',g=>g.porComp>0],rech:['No corresponden',g=>g.rech>0],oper:['Operados',g=>g.oper>0],nooper:['Con anticipo y no operados',g=>g.conPago&&g.rows.some(x=>x.pag>0&&!x.p.operado)],sinpago:['Sin pago',g=>!g.conPago],todos:['Todos',()=>true]};
-  const enC=g=>fc==='todas'||(fc==='ambas'?g.camps.length>1:g.camps.includes(+fc));
+  const f=CC_GRP[S.sub.ccF]?S.sub.ccF:'pago',fc=S.sub.ccC||'todas',fo=S.sub.ccO||'',fd=S.sub.ccD||'',qq=normTxt(S.sub.ccQ||''),num1=/^\d+$/.test(fc);
+  const P=num1?cpPersonas(x=>x.cn==+fc):cpPersonas();
+  const enC=g=>fc!=='ambas'||g.camps.length>1;
   const rowOk=x=>(!fo||x.p.ojo===fo)&&(!fd||(x.p.dia||'')===(fd==='sin'?'':fd));
-  const base=P.filter(g=>enC(g)&&(!qq||normTxt(g.nom).includes(qq)||g.tels.some(t=>String(t).replace(/\D/g,'').includes(qq.replace(/\D/g,'')||'#')))&&(!fo&&!fd||g.rows.some(rowOk)));
-  const L=base.filter(grp[f][1]);
+  const base=P.filter(g=>enC(g)&&(!qq||normTxt(g.nom).includes(qq)||g.tels.some(t=>String(t).replace(/\D/g,'').includes(qq.replace(/\D/g,'')||'#'))));
+  const inG=(k,g)=>{const [,rf,pf]=CC_GRP[k];return (!pf||pf(g))&&g.rows.some(x=>rf(x)&&rowOk(x))};
+  const ojosG=(k,L)=>L.reduce((a,g)=>a+g.rows.filter(x=>CC_GRP[k][1](x)&&rowOk(x)).length,0);
+  const L=base.filter(g=>inG(f,g));
   const dias=[...new Set((S.campPac||[]).map(p=>p.dia).filter(Boolean))].sort();
-  const tile=(t,v,sub)=>`<div class="kpi"><div class="muted">${t}</div><div style="font-size:24px;font-weight:700">${v}</div>${sub?`<div class="muted" style="font-size:12px">${sub}</div>`:''}</div>`;
-  const resC=camps.map((c,i)=>{const rs=(S.campPac||[]).filter(p=>p.campana_id===c.id).map(p=>({p,...pagoCamp(p)}));const cp=rs.filter(x=>x.pag>0);
-    return `<div class="card" style="padding:10px 12px;flex:1;min-width:260px"><b>${i+1}ª · ${h(c.nombre)}</b>${c.activa?' <span class="pill p-verde">activa</span>':''}<div class="row" style="gap:8px;margin-top:6px;flex-wrap:wrap">${tile('Ojos',rs.length)}${tile('Con anticipo',cp.length)}${tile('Liquidados',rs.filter(x=>x.liq).length)}${tile('Operados',rs.filter(x=>x.p.operado).length)}</div>
-     <div class="muted" style="margin-top:4px">Cobrado ${money(rs.reduce((a,x)=>a+x.pag,0))} · saldo de quienes dieron anticipo ${money(cp.reduce((a,x)=>a+x.saldo,0))}</div></div>`}).join('');
-  let html=`<div class="row" style="align-items:center;margin-bottom:10px"><button class="btn sec" style="flex:0 0 auto" onclick="S.sub.cpVista='';render()">← Volver a la campaña</button><h2 style="margin:0 0 0 8px;flex:3">Control de pagos y cirugías</h2><button class="btn sec" style="flex:0 0 auto" onclick="exportControlCamp()">⬇ Exportar</button></div>
+  const tile=(t,v,cn,k)=>{const on=fc===String(cn)&&f===k;return `<div class="kpi clic ${on?'on':''}" title="Ver la lista" onclick="ccIr(${cn},'${k}')"><div class="muted">${t}</div><div style="font-size:24px;font-weight:700">${v}</div></div>`};
+  const chip=(t,v,cn,k,col)=>`<button class="btn sm ${fc===String(cn)&&f===k?'':'sec'}" style="flex:0 0 auto;${v&&col?'color:'+col:''}" onclick="ccIr(${cn},'${k}')">${t} <b>${v}</b></button>`;
+  const resC=camps.map((c,i)=>{const cn=i+1,rs=(S.campPac||[]).filter(p=>p.campana_id===c.id).map(p=>({p,...pagoCamp(p)}));const cp=rs.filter(x=>x.pag>0),cnt=k=>rs.filter(CC_GRP[k][1]).length;
+    return `<div class="card" style="padding:10px 12px;flex:1;min-width:280px"><b>${cn}ª · ${h(c.nombre)}</b>${c.activa?' <span class="pill p-verde">activa</span>':''}<div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap">${tile('Ojos',rs.length,cn,'todos')}${tile('Con anticipo',cp.length,cn,'pago')}${tile('Liquidados',cnt('liq'),cn,'liq')}${tile('Operados',cnt('oper'),cn,'oper')}</div>
+     <div class="muted" style="margin-top:4px">Cobrado ${money(rs.reduce((a,x)=>a+x.pag,0))} · saldo de quienes dieron anticipo ${money(cp.reduce((a,x)=>a+x.saldo,0))}</div>
+     <div style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--linea)"><div class="muted" style="font-size:12px;margin-bottom:4px"><b>Conciliación anticipo ↔ programación</b> (ojos; no cuenta a quien no tiene anticipo ni fecha)</div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px">${chip('✓ Anticipo y programado',cnt('cok'),cn,'cok','#15803d')}${chip('Anticipo sin programar',cnt('csp'),cn,'csp','#b45309')}${chip('Programado sin anticipo',cnt('csa'),cn,'csa','#b42318')}</div></div></div>`}).join('');
+  const gb=k=>{const n=base.filter(g=>inG(k,g)).length;return `<button class="btn sm ${f===k?'':'sec'}" onclick="S.sub.ccF='${k}';render()">${CC_GRP[k][0]} <span style="opacity:.7">${n}</span></button>`};
+  let html=`<div class="row" style="align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:6px"><button class="btn sec" style="flex:0 0 auto" onclick="S.sub.cpVista='';render()">← Volver a la campaña</button><h2 style="margin:0 0 0 8px;flex:3">Control de pagos y cirugías</h2>${puedeSubirPago()?`<button class="btn" style="flex:0 0 auto" onclick="pagosVolumen()">⬆ Captura de pagos en volumen</button>`:''}<button class="btn sec" style="flex:0 0 auto" onclick="exportControlCamp()">⬇ Exportar</button></div>
    <div class="row" style="gap:10px;flex-wrap:wrap;margin-bottom:10px">${resC}</div>
-   <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px">${Object.entries(grp).map(([k,[t,fn]])=>`<button class="btn sm ${f===k?'':'sec'}" onclick="S.sub.ccF='${k}';render()">${t} <span style="opacity:.7">${base.filter(fn).length}</span></button>`).join('')}</div>
+   <div id="ccLista" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px">${['pago','liq','saldo','porcomp','rech','oper','nooper','sinpago','todos'].map(gb).join('')}</div>
+   <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;align-items:center"><span class="muted" style="font-size:12px">Conciliación:</span>${['cok','csp','csa'].map(gb).join('')}</div>
    <div class="row" style="gap:8px;margin-bottom:10px;flex-wrap:wrap"><input id="ccQ" placeholder="Buscar por nombre o teléfono" value="${h(S.sub.ccQ||'')}" style="flex:2;min-width:200px" oninput="S.sub.ccQ=this.value;clearTimeout(window._ccq);window._ccq=setTimeout(()=>{render();const i=$('#ccQ');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}},350)">
     <select aria-label="Campaña" onchange="S.sub.ccC=this.value;render()" style="flex:1;min-width:150px"><option value="todas">Todas las campañas</option>${camps.map((c,i)=>`<option value="${i+1}" ${fc==String(i+1)?'selected':''}>Ingresó a la ${i+1}ª</option>`).join('')}<option value="ambas" ${fc==='ambas'?'selected':''}>En las dos campañas</option></select>
     <select aria-label="Ojo" onchange="S.sub.ccO=this.value;render()" style="flex:0 0 110px"><option value="">Ambos ojos</option><option ${fo==='OD'?'selected':''}>OD</option><option ${fo==='OI'?'selected':''}>OI</option></select>
     <select aria-label="Fecha de cirugía" onchange="S.sub.ccD=this.value;render()" style="flex:1;min-width:150px"><option value="">Cualquier fecha</option>${dias.map(d=>`<option value="${d}" ${fd===d?'selected':''}>${fFecha(d)}</option>`).join('')}<option value="sin" ${fd==='sin'?'selected':''}>Sin fecha</option></select></div>
-   <div class="muted" style="margin-bottom:6px"><b>${L.length}</b> paciente(s) · ${L.reduce((a,g)=>a+g.rows.length,0)} ojo(s). Toca un paciente para ver su ficha completa.</div>`;
-  html+=L.map(g=>{const ab=S.sub.ccOpen===g.k;
-    return `<div class="card" style="padding:10px 12px;margin-bottom:8px"><div style="cursor:pointer;display:flex;gap:10px;align-items:flex-start" onclick="S.sub.ccOpen=S.sub.ccOpen==='${g.k.replace(/'/g,"\\'")}'?'':'${g.k.replace(/'/g,"\\'")}';render()">
+   <div class="muted" style="margin-bottom:6px"><b>${CC_GRP[f][0]}</b>${num1?' · '+fc+'ª campaña':fc==='ambas'?' · en las dos campañas':''}: <b>${L.length}</b> paciente(s) · <b>${ojosG(f,L)}</b> ojo(s). Toca un paciente para ver su ficha completa.</div>`;
+  html+=L.map(g=>{const ab=S.sub.ccOpen===g.k,kk=g.k.replace(/'/g,"\\'"),rf=CC_GRP[f][1];
+    return `<div class="card" style="padding:10px 12px;margin-bottom:8px"><div style="cursor:pointer;display:flex;gap:10px;align-items:flex-start" onclick="S.sub.ccOpen=S.sub.ccOpen==='${kk}'?'':'${kk}';render()">
      <div style="flex:1"><b style="font-size:16px">${h(g.nom)}</b> ${g.camps.map(n=>`<span class="pill p-azul">${n}ª</span>`).join(' ')} ${g.liq?'<span class="pill p-verde">Liquidado</span>':g.conPago?'<span class="pill p-amar">Anticipo</span>':'<span class="pill">Sin pago</span>'}${g.rech?` <span class="pill p-rojo">${g.rech} no corresponde</span>`:''}${g.porComp?` <span class="pill p-amar">${g.porComp} por revisar</span>`:''}${g.oper?` <span class="pill p-verde">✓ ${g.oper} operado(s)</span>`:''}
-      <div class="muted">${g.rows.map(x=>`${x.cn}ª · <b style="color:var(--ink)">${h(x.p.ojo||'')}</b> ${x.p.dia?fCorta(x.p.dia):'sin fecha'}${x.p.lio_poder!=null&&x.p.lio_poder!==''?' · LIO '+h(lioTxtCamp(x.p)):''}${x.p.operado?' ✓':''}`).join(' &nbsp;|&nbsp; ')}</div>
+      <div class="muted">${g.rows.map(x=>`<span style="${rf(x)&&rowOk(x)?'':'opacity:.45'}">${x.cn}ª · <b style="color:var(--ink)">${h(x.p.ojo||'')}</b> ${x.p.dia?fCorta(x.p.dia):'sin fecha'} · ${x.pag>0?money(x.pag):'sin pago'}${x.p.lio_poder!=null&&x.p.lio_poder!==''?' · LIO '+h(lioTxtCamp(x.p)):''}${x.p.operado?' ✓':''}</span>`).join(' &nbsp;|&nbsp; ')}</div>
       <div class="muted">Pagado ${money(g.pag)}${g.saldo?' · saldo '+money(g.saldo):''} · ${g.ncomp} comprobante(s)${g.tels.length?' · 📞 '+h(fmtTel(g.tels[0])):''}</div></div><span style="font-size:18px">${ab?'▾':'▸'}</span></div>
      ${ab?fichaCamp(g):''}</div>`}).join('')||'<div class="card empty">Sin pacientes con estos filtros.</div>';
   $('#main').innerHTML=html;
 }
+/* ---------- Captura de pagos en volumen (campañas) ---------- */
+const XLSX_URL='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+const pvFolio=x=>String(x||'').toUpperCase().replace(/[^A-Z0-9]/g,'').replace(/^0+/,'');
+function pvCSV(t){t=String(t||'').replace(/\r/g,'');const l1=t.split('\n')[0]||'';const d=l1.includes('\t')?'\t':(l1.split(';').length>l1.split(',').length?';':',');
+  const out=[];let row=[],cur='',qd=false;for(let i=0;i<t.length;i++){const ch=t[i];if(qd){if(ch=='"'){if(t[i+1]=='"'){cur+='"';i++}else qd=false}else cur+=ch}else if(ch=='"'&&cur==='')qd=true;else if(ch===d){row.push(cur);cur=''}else if(ch=='\n'){row.push(cur);out.push(row);row=[];cur=''}else cur+=ch}
+  if(cur!==''||row.length){row.push(cur);out.push(row)}return out.filter(r=>r.some(c=>String(c).trim()))}
+function pvFecha(v){if(v==null||v==='')return '';if(v instanceof Date&&!isNaN(v))return `${v.getFullYear()}-${String(v.getMonth()+1).padStart(2,'0')}-${String(v.getDate()).padStart(2,'0')}`;
+  if(typeof v==='number'&&v>30000&&v<80000){const d=new Date(Math.round((v-25569)*864e5));return d.toISOString().slice(0,10)}
+  const s=String(v).trim();let m=s.match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})/);if(m)return `${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`;
+  m=s.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{2,4})/);if(m){let y=+m[3];if(y<100)y+=2000;let d=+m[1],mo=+m[2];if(mo>12&&d<=12)[d,mo]=[mo,d];return `${y}-${String(mo).padStart(2,'0')}-${String(d).padStart(2,'0')}`}return ''}
+function pvMapa(rows){const H=(rows[0]||[]).map(x=>normTxt(x).trim());const tests=[['metodo',/metodo|forma|medio/],['tipo',/^tipo|concepto/],['folio',/folio|ref|ticket|recibo|operaci|autoriz/],['fecha',/fecha/],['tel',/tel|cel|whats|movil/],['ojo',/^ojo/],['camp',/campa/],['nom',/paciente|nombre/],['monto',/monto|importe|cantidad|total|pago|abono/]];
+  const m={};H.forEach((hh,i)=>{for(const [k,re] of tests){if(m[k]==null&&re.test(hh)){m[k]=i;break}}});return m}
+function pvFilas(){const camps=(S.camps||[]).slice().sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at)));
+  return (S.campPac||[]).map(p=>{const i=camps.findIndex(c=>c.id===p.campana_id);return {p,cn:i+1,activa:!!camps[i]?.activa,k:cpKey(p),tok:cpKey(p).split(' ').filter(t=>t.length>2),tels:telsCamp(p).map(t=>String(t).replace(/\D/g,'').slice(-10))}})}
+function pvCandidatos(F,l){const k=cpKey({paciente_nombre:l.nom}),tk=k.split(' ').filter(t=>t.length>2),tel=String(l.tel||'').replace(/\D/g,'').slice(-10);
+  let c=k?F.filter(r=>r.k===k):[];if(!c.length&&tel.length===10)c=F.filter(r=>r.tels.includes(tel));
+  if(!c.length&&tk.length>=2)c=F.filter(r=>{const com=tk.filter(t=>r.tok.includes(t)).length;return com>=2&&(com===tk.length||com===r.tok.length)});
+  let d=c;if(l.ojo){const x=d.filter(r=>r.p.ojo===l.ojo);if(x.length)d=x}if(l.cn){const x=d.filter(r=>r.cn===l.cn);if(x.length)d=x}
+  const sc=r=>{const f=pagoCamp(r.p);return (f.saldo>0.5?8:0)+(r.activa?4:0)+(f.pag>0?2:0)+(r.p.dia?1:0)};d=d.slice().sort((a,b)=>sc(b)-sc(a));return {todos:c,pref:d}}
+function pvLeer(rows){const m=pvMapa(rows);if(m.nom==null&&m.tel==null||m.monto==null)return null;
+  return rows.slice(1).map((r,i)=>{const g=k=>m[k]==null?'':r[m[k]];const ojo=normTxt(g('ojo'));const tp=normTxt(g('tipo')),me=normTxt(g('metodo'));
+    return {n:i+2,nom:String(g('nom')||'').trim(),tel:String(g('tel')||''),ojo:/^od|der/.test(ojo)?'OD':/^oi|izq/.test(ojo)?'OI':'',cn:+(String(g('camp')).match(/\d/)||[0])[0]||0,monto:num(g('monto')),
+      tipo:/liq/.test(tp)?'liquidacion':/abon/.test(tp)?'abono':/antic/.test(tp)?'anticipo':'',metodo:/efec/.test(me)?'Efectivo':/tarj|tdc|tdd|credi|debi/.test(me)?'Tarjeta':/transf|spei/.test(me)?'Transferencia':/depo/.test(me)?'Depósito':(String(g('metodo')||'').trim()||'Efectivo'),
+      folio:String(g('folio')??'').trim(),fecha:pvFecha(g('fecha'))}}).filter(l=>(l.nom||l.tel)&&l.monto)}
+function pvEvaluar(L,F){const folios={};(S.campPac||[]).forEach(p=>(p.comprobantes||[]).forEach(c=>{const f=pvFolio(c.folio);if(f)(folios[f]=folios[f]||[]).push(p.paciente_nombre)}));
+  const run={},vistos={};L.forEach(l=>{l.av=[];l.err='';const r=F.find(x=>x.p.id===l.rid);if(!r){l.err='Sin coincidencia: elige el paciente';l.ok=false;return}
+    const f=pagoCamp(r.p),base=run[l.rid]??f.pag;const fo=pvFolio(l.folio);
+    if(fo&&folios[fo])l.err='Duplicado: el folio '+l.folio+' ya está registrado ('+folios[fo][0]+')';
+    const dupMis=(r.p.comprobantes||[]).find(c=>!c.rechazado_por&&Math.abs(num(c.monto)-l.monto)<0.5&&(!l.fecha||(c.fecha||String(c.at||'').slice(0,10))===l.fecha)&&(!fo||!pvFolio(c.folio)||pvFolio(c.folio)===fo));
+    if(!l.err&&dupMis)l.err='Posible duplicado: ya tiene un pago de '+money(l.monto)+(l.fecha?' con la misma fecha':'')+(dupMis.folio?' (ref. '+dupMis.folio+')':'');
+    const kb=l.rid+'|'+Math.round(l.monto)+'|'+(fo||l.fecha);if(!l.err&&vistos[kb])l.err='Duplicado dentro de la lista (renglón '+vistos[kb]+')';
+    if(l.pref&&l.pref>1&&!l.ojoElegido)l.av.push('tiene '+l.pref+' ojos con saldo: verifica el ojo');
+    if(f.tot&&base+l.monto>f.tot+0.5)l.av.push('excede el total por '+money(base+l.monto-f.tot));
+    l.tipoF=l.tipo||(f.tot&&base+l.monto>=f.tot-0.5?'liquidacion':base>0?'abono':'anticipo');
+    if(l.ok==null)l.ok=!l.err&&!l.av.length;if(l.err)l.okForz=l.okForz||false;
+    if(l.ok){run[l.rid]=base+l.monto;vistos[kb]=vistos[kb]||l.n}})}
+function pagosVolumen(){if(!puedeSubirPago())return toast('Sin permiso para subir pagos',true);
+  const m=modal(`${mhead('Captura de pagos en volumen · campañas')}
+   <div class="muted" style="margin-bottom:8px">Pega desde Excel (con la fila de encabezados) o sube el archivo .xlsx / .csv. Columnas: <b>Paciente</b>, <b>Monto</b> y, si los tienes, Teléfono, Ojo, Campaña (1 o 2), Tipo (anticipo/abono/liquidación), Método, Folio y Fecha. Se busca a cada paciente en las dos campañas y se marcan los <b>duplicados</b> (folio ya registrado, mismo monto y fecha ya capturado, o repetido en la lista).</div>
+   <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:6px"><input type="file" id="pvA" accept=".xlsx,.xls,.csv,.txt" style="flex:2"><button class="btn sec sm" style="flex:0 0 auto" id="pvPl">⬇ Plantilla</button></div>
+   <textarea id="pvT" rows="5" placeholder="Paciente&#9;Monto&#9;Folio&#9;Fecha&#9;Método&#9;Tipo&#10;JUAN PÉREZ LÓPEZ&#9;5000&#9;48142&#9;01/12/2026&#9;Efectivo&#9;Anticipo" style="width:100%;font-family:monospace;font-size:12px"></textarea>
+   <div class="acts" style="justify-content:flex-start"><button class="btn" id="pvRev">Revisar</button></div><div id="pvR"></div>`,'xl');
+  m.dataset.lock='1';const F=pvFilas();let L=[];
+  m.querySelector('#pvPl').onclick=()=>{const csv='\ufeffPaciente,Teléfono,Ojo,Campaña,Monto,Tipo,Método,Folio,Fecha\n';const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='plantilla-pagos-campana.csv';a.click()};
+  const procesar=rows=>{const r=pvLeer(rows);if(!r)return toast('No encontré las columnas Paciente y Monto en la primera fila',true);if(!r.length)return toast('No hay renglones con nombre y monto',true);
+    L=r.map(l=>{const c=pvCandidatos(F,l);const conSaldo=c.pref.filter(x=>pagoCamp(x.p).saldo>0.5&&x.cn===(c.pref[0]||{}).cn);return {...l,cand:c.todos,rid:c.pref[0]?.p.id||'',pref:l.ojo?0:conSaldo.length}});pintar()};
+  const opcs=(l)=>{const lab=r=>{const f=pagoCamp(r.p);return `${r.p.paciente_nombre} · ${r.cn}ª · ${r.p.ojo||''} · ${r.p.dia?fCorta(r.p.dia):'sin fecha'} · pagado ${money(f.pag)} / ${money(f.tot)}`};
+    const c=l.cand.length?l.cand:[];const rest=F.filter(r=>!c.includes(r)).sort((a,b)=>a.k.localeCompare(b.k));
+    return `<option value="">— elegir paciente —</option>${c.map(r=>`<option value="${r.p.id}" ${r.p.id===l.rid?'selected':''}>${h(lab(r))}</option>`).join('')}${c.length?'<option disabled>──────────</option>':''}${rest.map(r=>`<option value="${r.p.id}" ${r.p.id===l.rid?'selected':''}>${h(lab(r))}</option>`).join('')}`};
+  function pintar(){L.forEach(l=>{if(!l.okManual)l.ok=null});pvEvaluar(L,F);const sel=L.filter(l=>l.ok);
+    const nd=L.filter(l=>/uplicado/.test(l.err)).length,ns=L.filter(l=>/Sin coinc/.test(l.err)).length,na=L.filter(l=>!l.err&&l.av.length).length;
+    m.querySelector('#pvR').innerHTML=`<div class="row" style="gap:6px;flex-wrap:wrap;margin:8px 0"><span class="pill p-verde">${L.filter(l=>!l.err&&!l.av.length).length} listos</span><span class="pill p-rojo">${nd} duplicados</span><span class="pill p-rojo">${ns} sin coincidencia</span><span class="pill p-amar">${na} por verificar</span><span class="pill p-azul">Seleccionados ${sel.length} · ${money(sel.reduce((a,l)=>a+l.monto,0))}</span></div>
+     <div style="overflow:auto;max-height:52vh"><table class="pvT"><tr><th></th><th>Fila</th><th>En el archivo</th><th>Paciente / ojo en campaña</th><th>Monto</th><th>Tipo</th><th>Método</th><th>Folio</th><th>Fecha</th><th>Revisión</th></tr>
+     ${L.map((l,i)=>`<tr style="${l.err?'background:#fef2f2':l.av.length?'background:#fffbeb':''}"><td><input type="checkbox" data-i="${i}" class="pvC" ${l.ok?'checked':''}></td><td>${l.n}</td><td>${h(l.nom)}${l.tel?'<br><span class="muted">'+h(l.tel)+'</span>':''}${l.ojo?' · '+l.ojo:''}${l.cn?' · '+l.cn+'ª':''}</td>
+      <td><select data-i="${i}" class="pvS" style="max-width:330px">${opcs(l)}</select></td><td style="white-space:nowrap">${money(l.monto)}</td>
+      <td><select data-i="${i}" class="pvTp"><option value="" ${!l.tipo?'selected':''}>Auto: ${({anticipo:'Anticipo',abono:'Abono',liquidacion:'Liquidación'})[l.tipoF]||''}</option><option value="anticipo" ${l.tipo==='anticipo'?'selected':''}>Anticipo</option><option value="abono" ${l.tipo==='abono'?'selected':''}>Abono</option><option value="liquidacion" ${l.tipo==='liquidacion'?'selected':''}>Liquidación</option></select></td>
+      <td>${h(l.metodo)}</td><td>${h(l.folio)}</td><td style="white-space:nowrap">${l.fecha?fCorta(l.fecha):''}</td><td>${l.err?`<b style="color:#b42318">${h(l.err)}</b>`:''}${l.av.map(a=>`<div style="color:#b45309">⚠ ${h(a)}</div>`).join('')}${!l.err&&!l.av.length?'<span style="color:#15803d">✓ listo</span>':''}</td></tr>`).join('')}</table></div>
+     <div class="muted" style="font-size:12px;margin-top:6px">Los duplicados y los que requieren verificación quedan sin marcar; márcalos solo si estás seguro. Se guardan como pagos "por revisar" para que Contabilidad los compruebe.</div>
+     <div class="acts"><button class="btn" id="pvOk" ${sel.length?'':'disabled'}>Guardar ${sel.length} pago(s) con PIN</button></div>`;
+    m.querySelectorAll('.pvC').forEach(c=>c.onchange=()=>{const l=L[+c.dataset.i];l.ok=c.checked;l.okManual=true;pintar()});
+    m.querySelectorAll('.pvS').forEach(c=>c.onchange=()=>{const l=L[+c.dataset.i];l.rid=c.value;l.ojoElegido=true;l.okManual=false;pintar()});
+    m.querySelectorAll('.pvTp').forEach(c=>c.onchange=()=>{L[+c.dataset.i].tipo=c.value;pintar()});
+    const ok=m.querySelector('#pvOk');if(ok)ok.onclick=()=>guardarPV(m,L.filter(l=>l.ok&&l.rid))}
+  m.querySelector('#pvRev').onclick=()=>{const t=m.querySelector('#pvT').value;if(!t.trim())return toast('Pega los datos o sube un archivo',true);procesar(pvCSV(t))};
+  m.querySelector('#pvA').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{
+    if(/\.xlsx?$/i.test(file.name)){await cargarScript(XLSX_URL);const wb=XLSX.read(await file.arrayBuffer(),{cellDates:true});const ws=wb.Sheets[wb.SheetNames[0]];procesar(XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:''}))}
+    else procesar(pvCSV(await file.text()))}catch(er){toast('No se pudo leer el archivo: '+er.message,true)}};
+}
+async function guardarPV(m,sel){if(!sel.length)return;const tot=sel.reduce((a,l)=>a+l.monto,0);
+  if(!await confirmar(`Se registrarán <b>${sel.length}</b> pago(s) por <b>${money(tot)}</b> en ${new Set(sel.map(l=>l.rid)).size} ojo(s) de campaña. Quedarán por revisar.`,'Captura en volumen','Continuar'))return;
+  if(!await pedirPIN('Captura de '+sel.length+' pagos · '+money(tot)))return;const b=m.querySelector('#pvOk');if(b)b.disabled=true;
+  const now=new Date().toISOString(),por={};sel.forEach(l=>(por[l.rid]=por[l.rid]||[]).push(l));let ok=0,fal=0;
+  for(const [rid,ls] of Object.entries(por)){const p=S.campPac.find(x=>x.id===rid);if(!p)continue;
+    const cs=[...(p.comprobantes||[]),...ls.map(l=>({tipo:l.tipo||l.tipoF,monto:l.monto,metodo:l.metodo,folio:l.folio||null,fecha:l.fecha||null,url:null,lectura:null,origen:'captura en volumen',por:S.user.nombre,at:now}))];
+    try{await q(sb.from('qx_campana_pacientes').update({comprobantes:cs,updated_at:now}).eq('id',rid),'Pago en volumen');p.comprobantes=cs;ok+=ls.length}catch(e){fal+=ls.length}}
+  await logA('campana_pagos_volumen','qx_campana_pacientes',null,{pagos:ok,fallidos:fal,total:tot});
+  m.remove();toast(fal?`Se guardaron ${ok}; fallaron ${fal}`:`${ok} pago(s) registrados`,!!fal);await loadAll();render()}
 function fichaCamp(g){const ed=can.programar()||can.cotizar();
   return `<div style="border-top:1px solid var(--linea);margin-top:10px;padding-top:10px">
    <div style="margin-bottom:8px"><b>Teléfonos:</b> ${g.tels.map(t=>`<a class="cptel" href="tel:${String(t).replace(/\D/g,'')}">📞 ${h(fmtTel(t))}</a> <a class="btn sm sec" target="_blank" href="https://wa.me/${waNum(t)}">WhatsApp</a>`).join(' ')||'<span class="muted">sin teléfono</span>'}</div>
@@ -2803,7 +2893,7 @@ function fichaCamp(g){const ed=can.programar()||can.cotizar();
      ${p.material_extra?`<div class="muted">🧰 ${h(p.material_extra)}</div>`:''}${p.notas?`<div class="muted">📝 ${h(p.notas)}</div>`:''}
      <div style="margin-top:6px">${cs.map((c,i)=>{const e=c.validado_por?'ok':c.rechazado_por?'rech':'pend';return `<div style="display:flex;gap:8px;align-items:center;padding:6px 0;border-top:1px dashed var(--linea)">
        ${c.url?(/\.pdf($|\?)/i.test(c.url)?`<a class="pill p-azul" target="_blank" href="${h(c.url)}">📄 PDF</a>`:`<img class="thumb" src="${h(c.url)}" alt="Comprobante" onclick="window.open('${h(c.url)}')">`):'<span class="muted">sin archivo</span>'}
-       <div style="flex:1"><b>${money(c.monto)}</b> · ${h({anticipo:'Anticipo',abono:'Abono',liquidacion:'Liquidación'}[c.tipo]||c.tipo||'')} · ${h(c.metodo||'')}${c.folio?' · ref. '+h(c.folio):''} ${e==='ok'?'<span class="pill p-verde">✓ comprobado</span>':e==='rech'?'<span class="pill p-rojo">no corresponde</span>':'<span class="pill p-amar">por revisar</span>'} ${lectPill(c.lectura)}
+       <div style="flex:1"><b>${money(c.monto)}</b> · ${h({anticipo:'Anticipo',abono:'Abono',liquidacion:'Liquidación'}[c.tipo]||c.tipo||'')} · ${h(c.metodo||'')}${c.folio?' · ref. '+h(c.folio):''}${c.fecha?' · '+fCorta(c.fecha):''}${c.origen?' <span class="pill">'+h(c.origen)+'</span>':''} ${e==='ok'?'<span class="pill p-verde">✓ comprobado</span>':e==='rech'?'<span class="pill p-rojo">no corresponde</span>':'<span class="pill p-amar">por revisar</span>'} ${lectPill(c.lectura)}
         <div class="muted" style="font-size:12px">subió ${h(c.por||'')} ${c.at?fDT(c.at):''}${e==='rech'?' · '+h(c.rechazado_por)+': '+h(c.rechazo_motivo||''):''}${e==='ok'?' · comprobó '+h(c.validado_por):''}</div></div>
        ${can.validar()&&e!=='ok'?`<button class="btn sm" onclick="comprobarPago('${p.id}:${i}')">✓</button>`:''}${can.validar()&&e==='pend'?`<button class="btn sm sec" onclick="rechazarPago('${p.id}:${i}')">No corresponde</button>`:''}</div>`}).join('')||'<div class="muted">Sin comprobantes.</div>'}</div></div>`}).join('')}</div>`}
 async function operadoCamp(id){const p=S.campPac.find(x=>x.id===id);if(!p)return;const nuevo=!p.operado;
@@ -2811,8 +2901,8 @@ async function operadoCamp(id){const p=S.campPac.find(x=>x.id===id);if(!p)return
   const upd={operado:nuevo,operado_at:nuevo?new Date().toISOString():null,operado_por:nuevo?S.user.nombre:null,updated_at:new Date().toISOString()};
   try{await q(sb.from('qx_campana_pacientes').update(upd).eq('id',id),'Marcar operado');Object.assign(p,upd);await logA(nuevo?'campana_operado':'campana_no_operado','qx_campana_pacientes',id,{paciente:p.paciente_nombre,ojo:p.ojo});toast(nuevo?'Marcado como operado':'Se quitó la marca');render()}catch(e){}}
 function exportControlCamp(){const camps=(S.camps||[]).slice().sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at)));
-  const rows=[['Paciente','Teléfonos','Campaña','Ojo','Fecha cirugía','LIO','Total','Pagado','Saldo','Liquidado','Operado','Comprobantes','Por revisar','No corresponden']];
-  cpPersonas().forEach(g=>g.rows.forEach(x=>{const cs=x.p.comprobantes||[];rows.push([g.nom,g.tels.map(fmtTel).join(' / '),x.cn+'ª '+(x.camp?.nombre||''),x.p.ojo||'',x.p.dia||'',lioTxtCamp(x.p),x.tot,x.pag,x.saldo,x.liq?'Sí':'No',x.p.operado?'Sí':'No',cs.length,cs.filter(c=>!c.rechazado_por&&!c.validado_por).length,cs.filter(c=>c.rechazado_por).length])}));
+  const rows=[['Paciente','Teléfonos','Campaña','Ojo','Fecha cirugía','LIO','Total','Pagado','Saldo','Liquidado','Operado','Conciliación','Comprobantes','Por revisar','No corresponden']];
+  cpPersonas().forEach(g=>g.rows.forEach(x=>{const cs=x.p.comprobantes||[];rows.push([g.nom,g.tels.map(fmtTel).join(' / '),x.cn+'ª '+(x.camp?.nombre||''),x.p.ojo||'',x.p.dia||'',lioTxtCamp(x.p),x.tot,x.pag,x.saldo,x.liq?'Sí':'No',x.p.operado?'Sí':'No',x.pag>0&&x.p.dia?'Anticipo y programado':x.pag>0?'Anticipo sin programar':x.p.dia?'Programado sin anticipo':'—',cs.length,cs.filter(c=>!c.rechazado_por&&!c.validado_por).length,cs.filter(c=>c.rechazado_por).length])}));
   const csv=rows.map(r=>r.map(v=>`"${String(v??'').replace(/"/g,'""')}"`).join(',')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'}));a.download='control-campanas.csv';a.click()}
 function pagoCampana(id){
   const p=S.campPac.find(x=>x.id===id),f=pagoCamp(p);
