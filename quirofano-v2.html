@@ -354,7 +354,7 @@ tr.r-crit td{background:var(--rojo2)}tr.r-crit td:first-child{box-shadow:inset 4
    ============================================================ */
 const SUPA_URL='https://ckjkdenwqicdjvodflba.supabase.co';
 const SUPA_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNramtkZW53cWljZGp2b2RmbGJhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzM2MDIzMzgsImV4cCI6MjA4OTE3ODMzOH0.7pd1oAevIWY81e0DTSMBFtzSECfQNa_mOqstG_UEj-0';
-const VERSION='3.34';
+const VERSION='3.35';
 const TEMAS=[['grafito','Grafito y salvia'],['noche','Azul noche'],['pizarra','Pizarra y champaña'],['claro','Claro cálido']];
 const aplicarTema=t=>{try{document.documentElement.dataset.tema=t||safeLS('qx_tema')||cfg('tema','claro')}catch(e){}};
 let sb=null;
@@ -738,8 +738,10 @@ function pantallaLogin(msg){
       if(r.error)throw r.error;const usr=r.data;
       if(OFF.on&&usr&&!usr.password_hash){$('#lerr').textContent='Sin conexión con el servidor y este usuario todavía no tiene copia en esta computadora. Entra con un usuario que ya haya trabajado aquí o espera a que regrese la conexión.';$('#lb').disabled=false;return}
       if(!usr||!usr.activo){$('#lerr').textContent=OFF.on?'Sin conexión: este usuario no tiene copia en esta computadora.':'Usuario no encontrado o inactivo';$('#lb').disabled=false;return}
-      if(usr.bloqueado_hasta&&new Date(usr.bloqueado_hasta)>new Date()){$('#lerr').textContent='Usuario bloqueado temporalmente. Intente en 15 minutos.';$('#lb').disabled=false;return}
+      const sinLimite=usr.usuario==='director';
+      if(!sinLimite&&usr.bloqueado_hasta&&new Date(usr.bloqueado_hasta)>new Date()){$('#lerr').textContent='Usuario bloqueado temporalmente. Intente en 15 minutos.';$('#lb').disabled=false;return}
       if(usr.password_hash!==await passHash(u,p)){
+        if(sinLimite){$('#lerr').textContent='Contraseña incorrecta.';$('#lb').disabled=false;return}
         const n=(usr.intentos_fallidos||0)+1;
         if(OFF.on){$('#lerr').textContent='Contraseña incorrecta.';$('#lb').disabled=false;return}
         await sb.from('qx_usuarios').update({intentos_fallidos:n,bloqueado_hasta:n>=5?new Date(Date.now()+15*60e3).toISOString():null}).eq('id',usr.id);
