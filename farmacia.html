@@ -1083,9 +1083,18 @@ function fqTxt(m){if(m.fx&&m.fx.trim())return m.fx.trim();if(m.fh){const h=+m.fh
 const HRS_LUB=['7 am','11 am','3 pm','7 pm'];
 const esLubDia=m=>{const p=PROD.find(x=>x.id===m.pid);return !!p&&/SYSTANE|REFRESH/.test(normTx([p.nm,p.d].join(' ')))};
 function hrsOf(m){if(m.fx&&m.fx.trim())return null;if((m.fh?+m.fh===4:+m.f===6)&&esLubDia(m))return HRS_LUB;if(m.fh){const h=+m.fh;if(h>=4&&h<=24&&24%h===0){const o=[];for(let t=0;t<24;t+=h){const x=(8+t)%24;o.push(x===0?'12 am':x===12?'12 pm':x<12?x+' am':(x-12)+' pm')}return o}return null}return HOURS[m.f]||null}
-function slotsOf(m){if(m.fx&&m.fx.trim())return[];if(m.fh){const h=+m.fh;if(h>24)return['man'];const n=Math.round(24/h);return SLOTS[n]||(n>6?SLOTS[6]:['man'])}return SLOTS[+m.f]||['man']}
-const fqLbl=m=>m.fx&&m.fx.trim()?m.fx.trim().toUpperCase():(m.fh&&(+m.fh>24||+m.fh<4))?fqTxt(m).toUpperCase():'';
-function posTxt(m){if(isOft(m))return `${gtTxt(m)} ${fqTxt(m)}`;
+function slotsOf(m){if(porPeso(m))return[];if(m.fx&&m.fx.trim())return[];if(m.fh){const h=+m.fh;if(h>24)return['man'];const n=Math.round(24/h);return SLOTS[n]||(n>6?SLOTS[6]:['man'])}return SLOTS[+m.f]||['man']}
+const fqLbl=m=>porPeso(m)?pesoTxt(m).toUpperCase():m.fx&&m.fx.trim()?m.fx.trim().toUpperCase():(m.fh&&(+m.fh>24||+m.fh<4))?fqTxt(m).toUpperCase():'';
+// Prednisona por peso: mg/kg/día × peso, redondeado a 5 mg y armado con tabletas enteras de 50 y 5 mg.
+const esPred=m=>{const p=PROD.find(x=>x.id===m.pid);return m.via==='oral'&&!!p&&/\bPREDNISONA\b/.test(normTx([p.nm,p.d,p.pa].join(' ')))};
+const porPeso=m=>!!m.pk&&esPred(m);
+const pesoOk=()=>{const w=+RX.peso;return w>=5&&w<=250?w:null};
+function pesoDosis(m){const w=pesoOk();if(!w)return null;const mg=Math.max(5,Math.round(w*m.pk/5)*5),a=Math.floor(mg/50),b=(mg-a*50)/5;return{mg,a,b}}
+const pesoTabs=c=>[c.a?`${c.a} tableta${c.a>1?'s':''} de 50 mg`:'',c.b?`${c.b} tableta${c.b>1?'s':''} de 5 mg`:''].filter(Boolean).join(' más ');
+const pesoTxt=m=>{const c=pesoDosis(m);return `${c?`${pesoTabs(c)} (total ${c.mg} mg al día)`:`____ mg al día (${m.pk} mg/kg)`} ${(m.fx||'').trim()||'cada mañana con alimento'}`};
+const faltaPeso=()=>RX.meds.some(porPeso)&&!pesoOk();
+const nmRx=m=>{const p=PROD.find(x=>x.id===m.pid);return porPeso(m)?p.nm.replace(/\s*\d+\s*MG\b\.?/i,'').trim():p.nm};
+function posTxt(m){if(porPeso(m))return 'Tomar '+pesoTxt(m);if(isOft(m))return `${gtTxt(m)} ${fqTxt(m)}`;
  return `${VERBO[m.via]||'Usar'} ${fmtN(m.dose)} ${uniTxt(m.uni||'tableta',m.dose)} ${+m.f===0&&!m.fh&&!m.fx?'en una sola dosis':fqTxt(m)}${m.prn?' solo si hay dolor':''}`}
 const DUN={d:['día','días',1],s:['semana','semanas',7],m:['mes','meses',30]};
 function durLbl(m){const u=DUN[m.dU]?m.dU:'d';if(u!=='d'&&m.dN){const n=+m.dN;return `${n} ${n>1?DUN[u][1]:DUN[u][0]}`}return `${m.d} ${+m.d===1?'día':'días'}`}
@@ -1107,10 +1116,10 @@ let TPLS=[
 ];
 const EMOJIS=['👁️','🦠','🎯','💧','🩹','💊','🔥','🤧','🌸','⚡','🩸','🧪','🔬','🛡️','❄️','🌿','☀️','🌙','🧒','👴','⭐','🔴','🟢','🔵'];
 let TPL_EDIT=false,TPL_DB=false;
-const rxHash=()=>JSON.stringify([RX.pac,RX.edad,RX.dx,RX.med,RX.sede,RX.cita,RX.hora,RX.abierta,RX.sinCita,RX.abiertaTxt,RX.notaCita,RX.cal,RX.tel,RX.motivo,RX.promos,RX.meds.map(m=>[m.pid,m.eye,m.dose,m.f,m.fh,m.fx,m.d,m.dU,m.dN,m.taper,m.via,m.uni,m.prn,m.taper?fasesOf(m):0])]);
+const rxHash=()=>JSON.stringify([RX.pac,RX.edad,RX.peso,RX.dx,RX.med,RX.sede,RX.cita,RX.hora,RX.abierta,RX.sinCita,RX.abiertaTxt,RX.notaCita,RX.cal,RX.tel,RX.motivo,RX.promos,RX.meds.map(m=>[m.pid,m.eye,m.dose,m.f,m.fh,m.fx,m.d,m.dU,m.dN,m.taper,m.via,m.uni,m.prn,m.pk||0,m.taper?fasesOf(m):0])]);
 const rxFolio=()=>RX.folio&&RX.saved===rxHash()?RX.folio:'SIN GUARDAR';
-let RX={abierta:false,sinCita:false,abiertaTxt:'',notaCita:'',hora:null,turno:null,cal:null,tel:'',motivo:'Subsecuente',promos:false,folio:null,saved:null,pac:'',edad:'',dx:'',med:'vil',sede:'tac',cita:'',meds:[],view:'std'};
-function tplMeds(t){const miss=[];const meds=t.meds.map(m=>{const p=PROD.find(x=>x.cl===m.clave);if(!p){miss.push(m.clave);return null}return{pid:p.id,eye:m.ojo||'AO',dose:m.gotas,f:m.veces??2,d:m.dias||0,taper:m.reduccion?1:0,via:m.via||'oft',uni:m.unidad||(m.via&&m.via!=='oft'?defUni(m.via):'gota'),prn:!!m.prn,...(m.cada_horas?{fh:m.cada_horas}:{}),fx:m.frecuencia_libre||'',...(m.dur_unidad?{dU:m.dur_unidad,dN:m.dur_n}:{}),...(m.reduccion?{fases:JSON.parse(JSON.stringify(m.fases||defFases(m.gotas)))}:{})}}).filter(Boolean);return{meds,miss}}
+let RX={abierta:false,sinCita:false,abiertaTxt:'',notaCita:'',hora:null,turno:null,cal:null,tel:'',motivo:'Subsecuente',promos:false,folio:null,saved:null,pac:'',edad:'',peso:'',dx:'',med:'vil',sede:'tac',cita:'',meds:[],view:'std'};
+function tplMeds(t){const miss=[];const meds=t.meds.map(m=>{const p=PROD.find(x=>x.cl===m.clave);if(!p){miss.push(m.clave);return null}return{pid:p.id,eye:m.ojo||'AO',dose:m.gotas,f:m.veces??2,d:m.dias||0,taper:m.reduccion?1:0,via:m.via||'oft',uni:m.unidad||(m.via&&m.via!=='oft'?defUni(m.via):'gota'),prn:!!m.prn,...(m.cada_horas?{fh:m.cada_horas}:{}),...(m.mg_kg?{pk:+m.mg_kg}:{}),fx:(m.mg_kg?(m.frecuencia_libre||'').replace(/\.?\s*AJUSTAR A .*$/i,''):m.frecuencia_libre)||'',...(m.dur_unidad?{dU:m.dur_unidad,dN:m.dur_n}:{}),...(m.reduccion?{fases:JSON.parse(JSON.stringify(m.fases||defFases(m.gotas)))}:{})}}).filter(Boolean);return{meds,miss}}
 function loadTpl(id,quiet){const t=TPLS.find(x=>String(x.id)===String(id));if(!t)return;const{meds,miss}=tplMeds(t);RX.dx=t.dx||RX.dx;RX.meds=meds;if(!quiet){toast(miss.length?`Plantilla cargada. ${miss.length} medicamento(s) ya no están en el catálogo.`:`Plantilla «${t.nombre}» cargada.`);render()}}
 loadTpl('l1',true);
 
@@ -1150,6 +1159,7 @@ function vRx(){
     <div class="field"><label for="rxEdad">Edad</label><div class="stepper wide"><button data-age="-1" aria-label="Restar un año">−</button><input type="number" id="rxEdad" value="${esc(RX.edad)}" min="0" max="120"><span class="unit">años</span><button data-age="1" aria-label="Sumar un año">+</button></div></div>
     <div class="field"><label for="rxTel">Teléfono del paciente</label><input type="tel" id="rxTel" value="${esc(RX.tel)}" placeholder="10 dígitos" inputmode="tel" autocomplete="off"></div>
    </div>
+   <div class="field"${faltaPeso()?' style="outline:2px solid var(--crit);outline-offset:4px;border-radius:10px"':''}><label for="rxPeso">Peso ${RX.meds.some(porPeso)?'<span class="req">obligatorio para calcular la dosis</span>':'<span class="note">(opcional)</span>'}</label><div class="stepper wide" style="max-width:190px"><input type="number" id="rxPeso" value="${esc(RX.peso||'')}" min="5" max="250" step="0.5" inputmode="decimal" placeholder="__"><span class="unit">kg</span></div></div>
    <div class="field"><label for="rxDx">Diagnóstico <span class="req">obligatorio</span></label><input type="text" id="rxDx" list="dxl" value="${esc(RX.dx)}" placeholder="Escriba o elija uno frecuente"><datalist id="dxl">${DX.map(d=>`<option value="${esc(d)}">`).join('')}</datalist>
     <div class="chips sm">${DX.slice(0,5).map(d=>`<button data-dx="${esc(d)}" aria-pressed="${RX.dx===d}">${esc(d)}</button>`).join('')}</div></div>
    <div class="sec-h">Medicamentos</div>
@@ -1159,13 +1169,16 @@ function vRx(){
     ${isOft(m)?`<div class="mc-row"${m.eye?'':' style="outline:2px solid var(--crit);outline-offset:4px;border-radius:10px"'}><span class="lbl">Ojo <span class="req">obligatorio</span></span><div class="seg2">${['OD','OI','AO'].map(e=>`<button data-e="${e}" data-eye="${i}" aria-pressed="${m.eye===e}"><b>${e}</b><small>${{OD:'Derecho',OI:'Izquierdo',AO:'Ambos'}[e]}</small></button>`).join('')}</div></div>
     <div class="mc-row"><span class="lbl">Dosis</span><div class="stepper"><button data-dose="${i}:-1" aria-label="Menos gotas">−</button><span>${m.dose} gota${m.dose>1?'s':''}</span><button data-dose="${i}:1" aria-label="Más gotas">+</button></div>
      <label class="sw"><input type="checkbox" id="mr${i}" data-taper="${i}" ${m.taper?'checked':''}><span class="tr"></span>Esquema decreciente</label></div>`
+    :porPeso(m)?`<div class="mc-row"><span class="lbl">Dosis</span><label class="dias-otro on"><input type="number" min="0.25" max="2" step="0.25" inputmode="decimal" data-pkv="${i}" value="${m.pk}" aria-label="Miligramos por kilo al día"> mg/kg al día</label>
+     <label class="sw"><input type="checkbox" data-pk="${i}" checked><span class="tr"></span>⚖️ Por peso</label></div>
+     <div class="mc-row"><span class="lbl"></span>${(c=>c?`<b>${pesoTabs(c)} = ${c.mg} mg al día</b>${c.mg>80?'<span class="note" style="color:var(--warn)"> · dosis mayor de 80 mg al día: confírmela</span>':''}`:'<span class="note" style="color:var(--crit)">Escriba el peso del paciente (5 a 250 kg) para calcular las tabletas.</span>')(pesoDosis(m))}</div>`
     :`<div class="mc-row"><span class="lbl">Dosis</span><div class="stepper"><button data-dose="${i}:-1" aria-label="Menos">−</button><span>${fmtN(m.dose)}</span><button data-dose="${i}:1" aria-label="Más">+</button></div>
      <select data-uni="${i}" aria-label="Presentación" style="width:auto">${UNIS.map(u=>`<option value="${u}" ${m.uni===u?'selected':''}>${uniTxt(u,m.dose)}</option>`).join('')}</select>
-     <label class="sw"><input type="checkbox" data-prn="${i}" ${m.prn?'checked':''}><span class="tr"></span>Solo si hay dolor</label></div>`}
+     <label class="sw"><input type="checkbox" data-prn="${i}" ${m.prn?'checked':''}><span class="tr"></span>Solo si hay dolor</label>${esPred(m)?`<label class="sw"><input type="checkbox" data-pk="${i}"><span class="tr"></span>⚖️ Por peso</label>`:''}</div>`}
     ${m.taper?`<div class="esq"><div class="esq-h">📉 Esquema decreciente <span class="note">· ${fasesDias(m)} días en total</span></div>
      <div class="esq-t"><div class="esq-r esq-hd"><span>Fase</span><span>Duración</span><span>Posología</span><span></span></div>
      ${fasesOf(m).map((ph,k)=>`<div class="esq-r"><input type="text" id="fn${i}_${k}" data-fx="${i}:${k}:n" value="${esc(ph.n)}" aria-label="Fase ${k+1}"><span class="esq-d"><input type="number" id="fd${i}_${k}" data-fx="${i}:${k}:d" value="${ph.d}" min="1" max="90" aria-label="Días fase ${k+1}"><small>días</small></span><select id="fp${i}_${k}" data-fx="${i}:${k}:p" aria-label="Posología fase ${k+1}">${[1,2].flatMap(g=>FASE_FQ.map(([f,t])=>`<option value="${g}:${f}" ${ph.g==g&&ph.f==f?'selected':''}>${g} gota${g>1?'s':''} ${t}</option>`)).join('')}</select><button type="button" class="icon-btn" data-fdel="${i}:${k}" aria-label="Quitar fase ${k+1}">✕</button></div>`).join('')}</div>
-     <button type="button" class="lnk sm" data-fadd="${i}">+ Agregar fase</button></div>`:`<div class="mc-row"><span class="lbl">${m.prn?'No antes de':'Cada'}</span><div class="chips">${[[1,'24 h'],[2,'12 h'],[3,'8 h'],[4,'6 h'],[6,'4 h'],...(isOft(m)?[]:[[0,'Dosis única']])].map(([k,t])=>`<button data-fq="${i}:${k}" aria-pressed="${m.f==k&&!m.fh&&!(m.fx||'').trim()}">${t}</button>`).join('')}<label class="dias-otro ${m.fh&&!(m.fx||'').trim()?'on':''}">Cada <input type="number" min="1" max="168" inputmode="numeric" data-fhx="${i}" value="${m.fh||''}" placeholder="__" aria-label="Cada cuántas horas"> h</label></div></div>
+     <button type="button" class="lnk sm" data-fadd="${i}">+ Agregar fase</button></div>`:`<div class="mc-row"${porPeso(m)?' hidden style="display:none"':''}><span class="lbl">${m.prn?'No antes de':'Cada'}</span><div class="chips">${[[1,'24 h'],[2,'12 h'],[3,'8 h'],[4,'6 h'],[6,'4 h'],...(isOft(m)?[]:[[0,'Dosis única']])].map(([k,t])=>`<button data-fq="${i}:${k}" aria-pressed="${m.f==k&&!m.fh&&!(m.fx||'').trim()}">${t}</button>`).join('')}<label class="dias-otro ${m.fh&&!(m.fx||'').trim()?'on':''}">Cada <input type="number" min="1" max="168" inputmode="numeric" data-fhx="${i}" value="${m.fh||''}" placeholder="__" aria-label="Cada cuántas horas"> h</label></div></div>
     <div class="mc-row"><span class="lbl"></span><input type="text" class="fx-in ${(m.fx||'').trim()?'on':''}" data-fxx="${i}" value="${esc(m.fx||'')}" placeholder="Otra indicación (ej. al acostarse, lunes-miércoles-viernes)" maxlength="80"></div>
     ${!isOft(m)&&+m.f===0?'':`<div class="mc-row"><span class="lbl">Días</span><div class="chips">${(isOft(m)?[[5,'5'],[7,'7'],[14,'14'],[21,'21'],[28,'28'],[0,'Continuo']]:[[1,'1'],[3,'3'],[5,'5'],[7,'7'],[10,'10'],[14,'14'],[30,'30'],[0,'Continuo']]).map(([k,t])=>`<button data-du="${i}:${k}" aria-pressed="${m.d==k&&(!m.dU||m.dU==='d')}">${t}</button>`).join('')}<label class="dias-otro ${(m.dU&&m.dU!=='d')||![[5],[7],[14],[21],[28],[0],[1],[3],[10],[30]].some(([k])=>k==m.d)?'on':''}">Otro <input type="number" min="1" max="365" inputmode="numeric" data-dux="${i}" value="${m.dU&&m.dU!=='d'?(m.dN||''):([[5],[7],[14],[21],[28],[0],[1],[3],[10],[30]].some(([k])=>k==m.d)?'':m.d)}" placeholder="__" aria-label="Duración"><select data-duu="${i}" aria-label="Unidad" class="du-sel">${Object.entries(DUN).map(([k,[a1,a2]])=>`<option value="${k}" ${(m.dU||'d')===k?'selected':''}>${a2}</option>`).join('')}</select></label></div></div>`}`}
     ${h?`<div class="hint ${h.k}"><span>${h.t}</span>${h.btn?`<button class="btn sm pri" data-chg="${i}">${h.btn}</button>`:''}${h.ped?`<button class="btn sm" data-pedp="${p.id}">Pedir a Finanzas</button>`:''}</div>`:''}
@@ -1180,7 +1193,7 @@ function vRx(){
    <div class="paperwrap">${RX.view==='std'?paperStd():paperIl()}</div>
   </section></div>${vModal()}`;
 }
-function curMedsAsTpl(){return RX.meds.map(m=>{const p=PROD.find(x=>x.id===m.pid);return {...M_(p.cl,m.eye,m.dose,m.f,m.d,m.taper,m.taper?JSON.parse(JSON.stringify(fasesOf(m))):null,{via:m.via,uni:m.uni,prn:m.prn}),...(m.fh?{cada_horas:m.fh}:{}),...(m.fx?{frecuencia_libre:m.fx}:{}),...(m.dU&&m.dU!=='d'&&m.dN?{dur_unidad:m.dU,dur_n:m.dN}:{})}})}
+function curMedsAsTpl(){return RX.meds.map(m=>{const p=PROD.find(x=>x.id===m.pid);return {...M_(p.cl,m.eye,m.dose,m.f,m.d,m.taper,m.taper?JSON.parse(JSON.stringify(fasesOf(m))):null,{via:m.via,uni:m.uni,prn:m.prn}),...(porPeso(m)?{mg_kg:m.pk}:{}),...(m.fh?{cada_horas:m.fh}:{}),...(m.fx?{frecuencia_libre:m.fx}:{}),...(m.dU&&m.dU!=='d'&&m.dN?{dur_unidad:m.dU,dur_n:m.dN}:{})}})}
 let TED=null;
 const VECES=[[1,'24 h'],[2,'12 h'],[3,'8 h'],[4,'6 h'],[6,'4 h']],DIAS=[[5,'5 días'],[7,'7 días'],[10,'10 días'],[14,'14 días'],[21,'21 días'],[28,'28 días'],[0,'Continuo']];
 function tplDlg(id,fromRx){const t=id?TPLS.find(x=>String(x.id)===String(id)):null;
@@ -1208,7 +1221,7 @@ function renderTED(){const b=$('#tedBox');if(!b||!TED)return;const opts=PROD.fil
  const keep=()=>{TED.nombre=$('#tpN').value;TED.dx=$('#tpD').value;const e=document.querySelector('input[name=tpE]:checked');if(e)TED.icono=e.value};
  b.querySelectorAll('[data-tm]').forEach(el=>el.onchange=()=>{keep();const m=TED.meds[+el.dataset.i],k=el.dataset.tm;
   if(k==='reduccion'){m.reduccion=el.checked;if(el.checked&&!(m.fases&&m.fases.length))m.fases=defFases(m.gotas)}else if(k==='prn')m.prn=el.checked;else if(k==='via'){m.via=el.value;if(m.via==='oft'){delete m.unidad;m.prn=false;m.gotas=Math.max(1,Math.round(m.gotas))}else{m.reduccion=false;m.unidad=defUni(m.via)}}
-  else if(k==='clave'){m.clave=el.value;const p=PROD.find(x=>x.cl===el.value),dv=viaDef(p);m.via=dv.via;if(dv.via!=='oft'){m.unidad=dv.uni;m.reduccion=false;m.veces=3;m.dias=5}else{delete m.unidad;m.prn=false}}
+  else if(k==='clave'){m.clave=el.value;delete m.mg_kg;const p=PROD.find(x=>x.cl===el.value),dv=viaDef(p);m.via=dv.via;if(dv.via!=='oft'){m.unidad=dv.uni;m.reduccion=false;m.veces=3;m.dias=5}else{delete m.unidad;m.prn=false}}
   else if(k==='ojo'||k==='unidad')m[k]=el.value;else m[k]=+el.value;renderTED()});
  b.querySelectorAll('[data-tmdel]').forEach(el=>el.onclick=()=>{keep();TED.meds.splice(+el.dataset.tmdel,1);renderTED()});
  $('#tedAdd').onclick=()=>{keep();if(TED.meds.length>=6){toast('Máximo 6 medicamentos por plantilla.');return}TED.meds.push(M_((PROD.find(p=>RXABLE(p)&&p.cat==='col')||PROD.find(RXABLE)).cl,'AO',1,4,7));renderTED()};
@@ -1319,7 +1332,7 @@ function contactBlock(){return `<div class="p-contact">
   <div class="pc-col"><span class="p-lab">Citas e informes</span><div class="pc-big">${TEL_SVG}(459) 100 0431</div><div class="pc-small">También: (443) 465 6645 · (459) 596 2268</div></div>
   <div class="pc-col pc-wa"><span class="p-lab">Escríbanos por WhatsApp</span><div class="pc-big">${WA_SVG}(459) 134 55 29</div><div class="pc-small">Óptica, también WhatsApp: (459) 103 5121</div></div>
  </div>
- <div class="p-mini"><span><b>Paciente:</b> ${esc(RX.pac)}${RX.edad?` · ${esc(RX.edad)} años`:''}</span><span><b>Fecha:</b> ${fmtD(ISO(TODAY))}</span><span><b>Folio:</b> <span class="mono">${rxFolio()}</span></span><span class="dxs"><b>Dx:</b> ${esc(RX.dx)||'—'}</span></div>`}
+ <div class="p-mini"><span><b>Paciente:</b> ${esc(RX.pac)}${RX.edad?` · ${esc(RX.edad)} años`:''}${pesoOk()?` · ${pesoOk()} kg`:''}</span><span><b>Fecha:</b> ${fmtD(ISO(TODAY))}</span><span><b>Folio:</b> <span class="mono">${rxFolio()}</span></span><span class="dxs"><b>Dx:</b> ${esc(RX.dx)||'—'}</span></div>`}
 // Cuadro de notas junto a la próxima cita: sale lo escrito o, si está vacío, el cuadro en blanco para llenarlo a mano.
 function notaBox(){return `<div class="p-nota-sp"></div><div class="p-nota"><b>Notas</b><div>${esc((RX.notaCita||'').trim())}</div></div>`}
 function citaTxt(){if(RX.sinCita)return 'No requiere'+(RX.abiertaTxt&&RX.abiertaTxt.trim()?' · '+RX.abiertaTxt.trim():' · acudir solo si presenta molestias');if(RX.abierta)return 'Abierta'+(RX.abiertaTxt&&RX.abiertaTxt.trim()?' · '+RX.abiertaTxt.trim():' · acudir cuando lo necesite');if(!RX.cita)return'—';let t=new Date(RX.cita+'T12:00:00').toLocaleDateString('es-MX',{weekday:'long',day:'numeric',month:'long'});if(RX.hora!=null)t+=' · '+fmtH(RX.hora);return t.charAt(0).toUpperCase()+t.slice(1)}
@@ -1337,7 +1350,7 @@ function paperStd(){
   <div class="p-rp">Rp.</div>
   ${RX.meds.map((m,i)=>{const p=PROD.find(x=>x.id===m.pid);
    const oft=isOft(m),dur=m.taper?'':oft?(m.d?`Durante <b>${durLbl(m)}</b>`:'<b>No suspender</b> hasta nueva indicación'):`<b>${durTxt(m)}</b>`;
-   return `<div class="p-med"><div class="n">${i+1}</div><div class="nm">${esc(p.nm)} ${p.pa&&p.pa!=='—'?`<small>(${esc(p.pa)})</small>`:''}</div>
+   return `<div class="p-med"><div class="n">${i+1}</div><div class="nm">${esc(nmRx(m))} ${p.pa&&p.pa!=='—'?`<small>(${esc(p.pa)})</small>`:''}</div>
     <div class="how"><span class="p-eye">${oft?EYE[m.eye]:VIA_LBL[m.via]}</span>${m.taper?'<b>Esquema decreciente</b>':oft?`<b>${gtTxt(m)}</b> <b>${esc(fqTxt(m))}</b>`:`<b>${esc(posTxt(m))}</b>`}</div>
     ${m.taper?`<table class="p-esq">${fasesOf(m).map(ph=>`<tr><td>${esc(ph.n)}</td><td>${ph.d} días</td><td><b>${fasePos(ph)}</b></td></tr>`).join('')}</table><div class="how" style="font-size:16px">Después suspender. Total ${fasesDias(m)} días.</div>`:`<div class="how">${(oft||(!m.prn&&(+m.f||m.fh)))&&hrsOf(m)?`Horario: ${hrsOf(m).join(' · ')}. `:''}${dur}.</div>`}</div>`}).join('')}
   <div class="p-gen"><b>INDICACIONES:</b> ${genTxt()}</div>
@@ -1377,7 +1390,7 @@ function paperIl(){
     ${m.taper?`<div class="il-phs">${fasesOf(m).map(ph=>`<div class="il-ph"><span class="il-phn">${esc(ph.n)}<small>${ph.d} días</small></span><div class="il-times sm">${SLOTS[ph.f].map(k=>`<div class="il-t">${ICON[k]}<div class="il-drops">${dropsN(ph.g)}</div></div>`).join('')}</div></div>`).join('')}</div>`
      :`<div class="il-times">${m.prn?'<div class="il-prn">SOLO SI HAY DOLOR</div>':''}${lb?`<div class="il-prn">${esc(lb)}</div>`:''}${sl.map(k=>`<div class="il-t">${ICON[k]}<div class="il-drops">${oft?dropsN(m.dose):doseIcons(m)}</div></div>`).join('')}</div>`}
     <div class="il-cal">${m.taper||!(DUN[m.dU]&&m.dU!=='d'&&m.dN)?cal(m.taper?fasesDias(m):(!oft&&f===0&&!m.fh&&!m.fx)?1:+m.d):cal(+m.dN)+`<div class="il-calu">${(+m.dN>1?DUN[m.dU][1]:DUN[m.dU][0]).toUpperCase()}</div>`}</div>
-    <div class="il-fam">${esc(PROD.find(x=>x.id===m.pid).nm)} · ${oft?EYE[m.eye].toLowerCase():VIA_LBL[m.via].toLowerCase()} · ${!oft?posTxt(m)+' · '+durTxt(m).toLowerCase():m.taper?'esquema decreciente: '+fasesOf(m).map(ph=>`${ph.n} ${fasePos(ph)}`).join('; '):`${gtTxt(m)} ${esc(fqTxt(m))}${f===6&&!m.fh&&!m.fx&&!esLubDia(m)?' (también a medianoche y madrugada)':''} · ${m.taper?fasesDias(m)+' días':(+m.d?durLbl(m):'no suspender')}`}</div></div>`}).join('')}
+    <div class="il-fam">${esc(nmRx(m))} · ${oft?EYE[m.eye].toLowerCase():VIA_LBL[m.via].toLowerCase()} · ${!oft?posTxt(m)+' · '+durTxt(m).toLowerCase():m.taper?'esquema decreciente: '+fasesOf(m).map(ph=>`${ph.n} ${fasePos(ph)}`).join('; '):`${gtTxt(m)} ${esc(fqTxt(m))}${f===6&&!m.fh&&!m.fx&&!esLubDia(m)?' (también a medianoche y madrugada)':''} · ${m.taper?fasesDias(m)+' días':(+m.d?durLbl(m):'no suspender')}`}</div></div>`}).join('')}
   ${notaBox()}<div class="p-foot" style="grid-template-columns:1fr auto"><div class="p-next"><span class="p-lab">Próxima cita</span><span class="p-val">${citaTxt()}</span></div>${qr()}</div>
   <div class="p-addr">${esc(SEDES[RX.sede])}</div></div>`;
 }
@@ -1427,7 +1440,9 @@ function bind(){
  const te=$('#tplEdit');if(te)te.onclick=()=>{TPL_EDIT=!TPL_EDIT;render()};
  const st=$('#saveTpl');if(st)st.onclick=()=>tplDlg(null,true);
  const tn=$('#tplNew');if(tn)tn.onclick=()=>tplDlg(null,false);
- [['rxMed','med'],['rxSede','sede'],['rxPac','pac'],['rxEdad','edad'],['rxDx','dx']].forEach(([id,k])=>{const el=$('#'+id);if(el)el.onchange=()=>{RX[k]=el.value;render()}});
+ [['rxMed','med'],['rxSede','sede'],['rxPac','pac'],['rxEdad','edad'],['rxPeso','peso'],['rxDx','dx']].forEach(([id,k])=>{const el=$('#'+id);if(el)el.onchange=()=>{RX[k]=el.value;render()}});
+ M.querySelectorAll('[data-pk]').forEach(c=>c.onchange=()=>{const m=RX.meds[+c.dataset.pk];if(c.checked){m.pk=1;m.prn=false;m.f=1;delete m.fh;m.uni='tableta'}else delete m.pk;render()});
+ M.querySelectorAll('[data-pkv]').forEach(el=>el.onchange=()=>{RX.meds[+el.dataset.pkv].pk=Math.min(2,Math.max(0.25,+el.value||1));render()});
  M.querySelectorAll('[data-mf]').forEach(s=>s.onchange=()=>{RX.meds[+s.dataset.i][s.dataset.mf]=+s.value;render()});
  M.querySelectorAll('[data-eye]').forEach(b=>b.onclick=()=>{RX.meds[+b.dataset.eye].eye=b.dataset.e;render()});
  M.querySelectorAll('[data-taper]').forEach(c=>c.onchange=()=>{const m=RX.meds[+c.dataset.taper];m.taper=c.checked?1:0;if(m.taper&&!(m.fases&&m.fases.length))m.fases=defFases(m.dose);render()});
@@ -2024,19 +2039,21 @@ let rlT=null;
 async function reload(){try{await loadAll();const typing=MODAL||['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName);if(typing)renderStrip();else render();checkPop()}catch(e){setOnline(false,'Reconectando…')}}
 function rxText(){const d=DOCS[RX.med];const L=[];
  L.push('CENTRO OCULAR ESPECIALIZADO · Oftalmología');L.push(`${d.n} · ${d.c}`);L.push('');
- L.push(`Paciente: ${RX.pac}${RX.edad?` (${RX.edad} años)`:''}`);L.push(`Fecha: ${fmtD(ISO(TODAY))} · Folio: ${rxFolio()}`);L.push(`Diagnóstico: ${RX.dx||'—'}`);L.push('');L.push('Rp.');
- RX.meds.forEach((m,i)=>{const p=PROD.find(x=>x.id===m.pid);const nm=`${i+1}. ${p.nm}${p.pa&&p.pa!=='—'?` (${p.pa})`:''} — ${isOft(m)?EYE[m.eye]:VIA_LBL[m.via]}`;
+ L.push(`Paciente: ${RX.pac}${RX.edad?` (${RX.edad} años)`:''}${pesoOk()?` · ${pesoOk()} kg`:''}`);L.push(`Fecha: ${fmtD(ISO(TODAY))} · Folio: ${rxFolio()}`);L.push(`Diagnóstico: ${RX.dx||'—'}`);L.push('');L.push('Rp.');
+ RX.meds.forEach((m,i)=>{const p=PROD.find(x=>x.id===m.pid);const nm=`${i+1}. ${nmRx(m)}${p.pa&&p.pa!=='—'?` (${p.pa})`:''} — ${isOft(m)?EYE[m.eye]:VIA_LBL[m.via]}`;
   if(!isOft(m)){L.push(`${nm}: ${posTxt(m)}${!m.prn&&hrsOf(m)&&(+m.f||m.fh)?` (${hrsOf(m).join(' · ')})`:''}. ${durTxt(m)}.`);return}
   if(m.taper){L.push(nm+', esquema decreciente:');fasesOf(m).forEach(ph=>L.push(`   • ${ph.n} (${ph.d} días): ${fasePos(ph)}`));L.push(`   Después suspender. Total ${fasesDias(m)} días.`)}
   else L.push(`${nm}: ${gtTxt(m)} ${fqTxt(m)}${hrsOf(m)?` (${hrsOf(m).join(' · ')})`:''}, ${m.d?`durante ${durLbl(m)}`:'no suspender hasta nueva indicación'}.`)});
  L.push('');L.push('Indicaciones: '+genTxt());
  L.push(`Próxima cita: ${citaTxt()}`);if((RX.notaCita||'').trim())L.push('Notas: '+RX.notaCita.trim());L.push('');L.push('Citas e informes: (459) 100 0431 · WhatsApp: (459) 134 55 29');return L.join('\n')}
-async function copyRx(){const t=rxText();try{await navigator.clipboard.writeText(t);toast('Receta copiada. Péguela en WhatsApp, correo o el expediente.')}
+async function copyRx(){if(faltaPeso()){toast('Falta el peso del paciente para calcular la dosis de prednisona.');$('#rxPeso')?.focus();return}
+ const t=rxText();try{await navigator.clipboard.writeText(t);toast('Receta copiada. Péguela en WhatsApp, correo o el expediente.')}
  catch(e){const ta=document.createElement('textarea');ta.value=t;ta.style.cssText='position:fixed;left:-9999px';document.body.appendChild(ta);ta.select();let ok=false;try{ok=document.execCommand('copy')}catch(_){}ta.remove();
   if(ok)toast('Receta copiada.');else showMsg('Copiar receta',`<textarea id="cpT" rows="14" style="width:100%;font-family:var(--f-mono);font-size:12px">${esc(t)}</textarea><p class="note">Seleccione todo y copie.</p>`)}
  logDb('receta_copiada',{folio:RX.folio})}
 async function printRx(mode){
  {const fo=faltaOjo();if(fo.length){toast(`Falta elegir el ojo (OD, OI o AO) en el medicamento ${fo.join(', ')}.`);return}}
+ if(faltaPeso()){toast('Falta el peso del paciente para calcular la dosis de prednisona.');$('#rxPeso')?.focus();return}
  if(rxFolio()==='SIN GUARDAR'){if(sb&&!DEMO){await saveRx();if(rxFolio()==='SIN GUARDAR')return}}
  const pa=$('#printArea');pa.innerHTML=(mode==='il'?'':paperStd())+(mode==='std'?'':paperIl());
  // Cada hoja va en una caja fija de 7.5 × 9.6 pulgadas (cabe en carta aun con márgenes de 0.5"); si el contenido es más alto, se escala para caber.
@@ -2052,10 +2069,10 @@ async function printRx(mode){
 }
 window.addEventListener('afterprint',()=>{const pa=$('#printArea');if(pa)pa.innerHTML=''});
 function newRx(){
- const hay=RX.pac||RX.edad||RX.dx||RX.tel||RX.meds.length||RX.cita||RX.notaCita;
+ const hay=RX.pac||RX.edad||RX.peso||RX.dx||RX.tel||RX.meds.length||RX.cita||RX.notaCita;
  if(hay&&rxFolio()==='SIN GUARDAR'&&!confirm('La receta actual NO está guardada.\n¿Borrar todos los datos e iniciar una receta nueva?'))return;
  const keep={med:RX.med,sede:RX.sede,cal:RX.cal};
- RX={abierta:false,sinCita:false,abiertaTxt:'',notaCita:'',hora:null,turno:null,cal:keep.cal,tel:'',motivo:'Subsecuente',promos:false,folio:null,saved:null,pac:'',edad:'',dx:'',med:keep.med,sede:keep.sede,cita:'',meds:[],view:'std'};
+ RX={abierta:false,sinCita:false,abiertaTxt:'',notaCita:'',hora:null,turno:null,cal:keep.cal,tel:'',motivo:'Subsecuente',promos:false,folio:null,saved:null,pac:'',edad:'',peso:'',dx:'',med:keep.med,sede:keep.sede,cita:'',meds:[],view:'std'};
  CITA_OK=null;MODAL=null;render();window.scrollTo(0,0);
  const pi=document.getElementById('rxPac');if(pi)pi.focus();
  toast('Receta nueva: se borraron los datos anteriores.')}
@@ -2064,8 +2081,9 @@ async function saveRx(){
  if(!RX.pac.trim()){toast('Falta el nombre del paciente.');return}
  if(!RX.meds.length){toast('Agregue al menos un medicamento.');return}
  {const fo=faltaOjo();if(fo.length){toast(`Falta elegir el ojo (OD, OI o AO) en el medicamento ${fo.join(', ')}.`);return}}
+ if(faltaPeso()){toast('Falta el peso del paciente para calcular la dosis de prednisona.');$('#rxPeso')?.focus();return}
  if(!sb){RX.folio='DEMO-'+String(Date.now()).slice(-5);RX.saved=rxHash();toast('Modo demostración: la receta no se guardó en la base de datos.');render();return}
- const meds=RX.meds.map(m=>{const p=PROD.find(x=>x.id===m.pid);return{clave:p.cl,producto:p.nm,principio:p.pa,via:m.via||'oft',unidad:isOft(m)?'gota':m.uni,prn:!!m.prn,dosis:m.dose,cada_horas:m.fh||null,frecuencia:fqTxt(m),duracion:m.d?durLbl(m):null,ojo:isOft(m)?m.eye:null,gotas:m.dose,veces_dia:m.taper?null:m.f,dias:m.taper?fasesDias(m):m.d,reduccion:!!m.taper,...(m.taper?{fases:fasesOf(m)}:{})}});
+ const meds=RX.meds.map(m=>{const p=PROD.find(x=>x.id===m.pid);return{clave:p.cl,producto:p.nm,principio:p.pa,via:m.via||'oft',unidad:isOft(m)?'gota':m.uni,prn:!!m.prn,dosis:m.dose,...(porPeso(m)?{mg_kg:m.pk,peso_kg:pesoOk(),mg_dia:pesoDosis(m).mg,indicacion:posTxt(m)}:{}),cada_horas:m.fh||null,frecuencia:fqTxt(m),duracion:m.d?durLbl(m):null,ojo:isOft(m)?m.eye:null,gotas:m.dose,veces_dia:m.taper?null:m.f,dias:m.taper?fasesDias(m):m.d,reduccion:!!m.taper,...(m.taper?{fases:fasesOf(m)}:{})}});
  const d=await db(sb.from('rec_recetas').insert({paciente:RX.pac,edad:+RX.edad||null,diagnostico:RX.dx,medico:DOCS[RX.med].n,sede:RX.sede==='tac'?'Tacámbaro':'Morelia',proxima_cita:RX.abierta||RX.sinCita?null:(RX.cita||null),cita_abierta:!!RX.abierta,telefono:RX.tel||null,motivo_cita:RX.sinCita?'Sin cita subsecuente':(RX.motivo||null),cita_inicio:!RX.abierta&&!RX.sinCita&&RX.hora!=null?slotDate(RX.cita,RX.hora).toISOString():null,cita_calendario:(CALS.find(c=>String(c.id)===String(RX.cal))||{}).nombre||null,acepta_promos:!!RX.promos,nota_cita:(RX.notaCita||'').trim()||null,medicamentos:meds,creada_por:ME?ME.nombre:PERFILES[eff()]}).select().single(),'Receta');
  if(!d)return;RX.folio=d.folio;RX.saved=rxHash();RXHOY.unshift(d);logDb('receta_emitida',{folio:d.folio});toast(String(d.folio).startsWith('PEND-')?`Receta guardada sin red (folio provisional ${d.folio}). Se sube sola al volver la conexión.`:`Receta ${d.folio} guardada.`);render();
 }
