@@ -154,6 +154,11 @@ input[type=text],input[type=number],input[type=search],select,textarea{border:1p
 .p-gen{font-size:15px;line-height:1.5;margin-top:14px}
 .p-gen b{letter-spacing:.06em}
 .p-foot{margin-top:auto;padding-top:18px;display:grid;grid-template-columns:1fr 260px auto;gap:18px;align-items:end}
+.p-nota{margin-top:auto;border:1.25px solid #111;border-radius:8px;min-height:84px;padding:7px 11px 9px}
+.p-nota+.p-foot{margin-top:0}
+.p-nota b{display:block;font-size:11px;letter-spacing:.06em;text-transform:uppercase}
+.p-nota div{font-size:17px;line-height:1.4;white-space:pre-wrap;overflow-wrap:anywhere}
+.p-nota-sp{height:14px;flex:none}
 .p-next .p-val{font-size:17px}
 .p-sign{border-top:1px solid #111;padding-top:5px;text-align:center;font-size:12px;line-height:1.35}
 .p-sign b{font-family:var(--f-serif);font-size:16px;font-weight:600}
@@ -1102,9 +1107,9 @@ let TPLS=[
 ];
 const EMOJIS=['👁️','🦠','🎯','💧','🩹','💊','🔥','🤧','🌸','⚡','🩸','🧪','🔬','🛡️','❄️','🌿','☀️','🌙','🧒','👴','⭐','🔴','🟢','🔵'];
 let TPL_EDIT=false,TPL_DB=false;
-const rxHash=()=>JSON.stringify([RX.pac,RX.edad,RX.dx,RX.med,RX.sede,RX.cita,RX.hora,RX.abierta,RX.sinCita,RX.abiertaTxt,RX.cal,RX.tel,RX.motivo,RX.promos,RX.meds.map(m=>[m.pid,m.eye,m.dose,m.f,m.fh,m.fx,m.d,m.dU,m.dN,m.taper,m.via,m.uni,m.prn,m.taper?fasesOf(m):0])]);
+const rxHash=()=>JSON.stringify([RX.pac,RX.edad,RX.dx,RX.med,RX.sede,RX.cita,RX.hora,RX.abierta,RX.sinCita,RX.abiertaTxt,RX.notaCita,RX.cal,RX.tel,RX.motivo,RX.promos,RX.meds.map(m=>[m.pid,m.eye,m.dose,m.f,m.fh,m.fx,m.d,m.dU,m.dN,m.taper,m.via,m.uni,m.prn,m.taper?fasesOf(m):0])]);
 const rxFolio=()=>RX.folio&&RX.saved===rxHash()?RX.folio:'SIN GUARDAR';
-let RX={abierta:false,sinCita:false,abiertaTxt:'',hora:null,turno:null,cal:null,tel:'',motivo:'Subsecuente',promos:false,folio:null,saved:null,pac:'',edad:'',dx:'',med:'vil',sede:'tac',cita:'',meds:[],view:'std'};
+let RX={abierta:false,sinCita:false,abiertaTxt:'',notaCita:'',hora:null,turno:null,cal:null,tel:'',motivo:'Subsecuente',promos:false,folio:null,saved:null,pac:'',edad:'',dx:'',med:'vil',sede:'tac',cita:'',meds:[],view:'std'};
 function tplMeds(t){const miss=[];const meds=t.meds.map(m=>{const p=PROD.find(x=>x.cl===m.clave);if(!p){miss.push(m.clave);return null}return{pid:p.id,eye:m.ojo||'AO',dose:m.gotas,f:m.veces??2,d:m.dias||0,taper:m.reduccion?1:0,via:m.via||'oft',uni:m.unidad||(m.via&&m.via!=='oft'?defUni(m.via):'gota'),prn:!!m.prn,...(m.cada_horas?{fh:m.cada_horas}:{}),fx:m.frecuencia_libre||'',...(m.dur_unidad?{dU:m.dur_unidad,dN:m.dur_n}:{}),...(m.reduccion?{fases:JSON.parse(JSON.stringify(m.fases||defFases(m.gotas)))}:{})}}).filter(Boolean);return{meds,miss}}
 function loadTpl(id,quiet){const t=TPLS.find(x=>String(x.id)===String(id));if(!t)return;const{meds,miss}=tplMeds(t);RX.dx=t.dx||RX.dx;RX.meds=meds;if(!quiet){toast(miss.length?`Plantilla cargada. ${miss.length} medicamento(s) ya no están en el catálogo.`:`Plantilla «${t.nombre}» cargada.`);render()}}
 loadTpl('l1',true);
@@ -1247,7 +1252,8 @@ function vCita(){const cal=CALS.find(c=>String(c.id)===String(RX.cal))||null;if(
  const modo=RX.sinCita?'no':RX.abierta?'ab':'ag';
  const head=`<div class="sec-h">Próxima cita <span class="sec-act"><button type="button" class="btn sm pri" data-citas="1">📋 Citas de mañana</button></span></div>
  <div class="field"><div class="seg2 sm wrap">${[['ag','📅 Agendar cita'],['ab','🔓 Cita abierta'],['no','✋ Sin cita subsecuente']].map(([k,t])=>`<button type="button" data-cmodo="${k}" aria-pressed="${modo===k}">${t}</button>`).join('')}</div></div>`;
- const promo=`<label class="chk"><input type="checkbox" id="rxPromo" ${RX.promos?'checked':''}> El paciente acepta recibir avisos y promociones de la clínica por WhatsApp</label>`;
+ const nota=`<div class="field"><label for="rxNota">📝 Notas <span class="note">· salen en el cuadro de abajo de la receta, junto a la cita</span></label><textarea id="rxNota" rows="3" maxlength="300" placeholder="Escriba aquí. Si lo deja vacío, el cuadro se imprime en blanco para llenarlo a mano.">${esc(RX.notaCita||'')}</textarea></div>`;
+ const promo=nota+`<label class="chk"><input type="checkbox" id="rxPromo" ${RX.promos?'checked':''}> El paciente acepta recibir avisos y promociones de la clínica por WhatsApp</label>`;
  if(modo!=='ag')return head+`<div class="citares">${modo==='ab'?'🔓 <b>Cita abierta</b>: no se agenda fecha; el paciente regresa cuando lo necesite. En la receta sale «Próxima cita: Abierta».':'✋ <b>Sin cita subsecuente</b>: el paciente no necesita regresar a revisión. En la receta sale «Próxima cita: No requiere».'}<input type="text" id="rxAbTxt" value="${esc(RX.abiertaTxt)}" placeholder="${modo==='ab'?'Indicación opcional (ej. si persisten molestias, en 6 meses o antes)':'Indicación opcional (ej. acudir solo si hay dolor, ojo rojo o baja de visión)'}" style="margin-top:6px"></div>`+promo;
  return head+`
  <div class="field"><span class="lbl" style="margin-bottom:4px">1 · Agenda</span>${CALS.length?`<div class="seg2 sm wrap">${CALS.filter(c=>c.activo).map(c=>`<button type="button" data-cal="${c.id}" aria-pressed="${String(RX.cal)===String(c.id)}"><span class="dot" style="background:${esc(c.color||'#1d5873')}"></span>${esc(c.nombre)}</button>`).join('')}</div>`:'<p class="note">No hay agendas configuradas. El Director las agrega en Accesos.</p>'}</div>
@@ -1257,7 +1263,7 @@ function vCita(){const cal=CALS.find(c=>String(c.id)===String(RX.cal))||null;if(
  ${cal&&!RX.abierta?`<div class="days" style="margin-top:8px">${Array.from({length:22},(_,k)=>{const ds=addDays(k),d=new Date(ds+'T12:00:00');if(d.getDay()===0)return '';const s=calSlots(cal,ds,RX.turno),lib=s.some(x=>!x.busy&&!x.past),blk=(bz&&(bz.dias||[]).includes(ds)),n=turnoCitas(cal,ds,RX.turno);return `<button type="button" class="day ${lib?(n>=12?'few':''):'full'}" data-dia="${ds}" aria-pressed="${RX.cita===ds}" ${lib?'':'disabled'}><small>${d.toLocaleDateString('es-MX',{weekday:'short'})}</small><b>${d.getDate()}</b><em>${blk?'bloqueado':!lib?'lleno':n?n+' cita'+(n>1?'s':''):'libre'}</em></button>`}).join('')}</div>`:''}</div>
  ${cal&&RX.cita&&!okNow&&!RX.abierta?(dayBlocked||RX.hora==null?`<p class="note" style="color:var(--warn)">${dayBlocked?'Ese día está bloqueado en Google Calendar.':`Ya no hay lugar en la ${tn} de ese día.`} Elija otro día${dayBlocked?'':' u otro turno'}.</p>`
   :`<div class="citares"><div>📌 <b>${esc(new Date(RX.cita+'T12:00:00').toLocaleDateString('es-MX',{weekday:'long',day:'numeric',month:'long'}))}</b> · ${esc(TURNOS[RX.turno][0])} · llega a las <select id="rxHora" aria-label="Hora" style="width:auto;display:inline-block;padding:2px 6px">${sl.filter(x=>!x.busy&&!x.past).map(x=>`<option value="${x.m}" ${x.m===RX.hora?'selected':''}>${x.label}${x.n?` (${x.n} ya)`:''}</option>`).join('')}</select></div><div class="note">Se atienden hasta ${CAP} pacientes a la vez; la hora es aproximada.</div></div>`):''}
- <label class="chk"><input type="checkbox" id="rxPromo" ${RX.promos?'checked':''}> El paciente acepta recibir avisos y promociones de la clínica por WhatsApp</label>
+ ${promo}
  ${RX.abierta?'':okNow?`<div class="citaok">✓ Cita guardada en Google Calendar · <b>${esc(CITA_OK.txt)}</b>${CITA_OK.liga?` · <a href="${esc(CITA_OK.liga)}" target="_blank" rel="noopener">Ver en Google Calendar ↗</a>`:''}</div>`:`<button type="button" class="btn pri gcal" id="gcalBtn" ${cal&&RX.hora!=null&&RX.cita?'':'disabled'}>📅 ${CAL_DIRECTO?'Agendar cita':'Agendar en Google Calendar'}${cal?' · '+esc(cal.nombre):''}</button>`}
  ${cal&&!RX.cita&&!RX.abierta?'<p class="note">Elija el día, o marque arriba cita abierta o sin cita subsecuente.</p>':''}`}
 /* teléfono a 10 dígitos (quita lada de país 52/521, espacios y guiones) */
@@ -1314,6 +1320,8 @@ function contactBlock(){return `<div class="p-contact">
   <div class="pc-col pc-wa"><span class="p-lab">Escríbanos por WhatsApp</span><div class="pc-big">${WA_SVG}(459) 134 55 29</div><div class="pc-small">Óptica, también WhatsApp: (459) 103 5121</div></div>
  </div>
  <div class="p-mini"><span><b>Paciente:</b> ${esc(RX.pac)}${RX.edad?` · ${esc(RX.edad)} años`:''}</span><span><b>Fecha:</b> ${fmtD(ISO(TODAY))}</span><span><b>Folio:</b> <span class="mono">${rxFolio()}</span></span><span class="dxs"><b>Dx:</b> ${esc(RX.dx)||'—'}</span></div>`}
+// Cuadro de notas junto a la próxima cita: sale lo escrito o, si está vacío, el cuadro en blanco para llenarlo a mano.
+function notaBox(){return `<div class="p-nota-sp"></div><div class="p-nota"><b>Notas</b><div>${esc((RX.notaCita||'').trim())}</div></div>`}
 function citaTxt(){if(RX.sinCita)return 'No requiere'+(RX.abiertaTxt&&RX.abiertaTxt.trim()?' · '+RX.abiertaTxt.trim():' · acudir solo si presenta molestias');if(RX.abierta)return 'Abierta'+(RX.abiertaTxt&&RX.abiertaTxt.trim()?' · '+RX.abiertaTxt.trim():' · acudir cuando lo necesite');if(!RX.cita)return'—';let t=new Date(RX.cita+'T12:00:00').toLocaleDateString('es-MX',{weekday:'long',day:'numeric',month:'long'});if(RX.hora!=null)t+=' · '+fmtH(RX.hora);return t.charAt(0).toUpperCase()+t.slice(1)}
 function head(){const d=DOCS[RX.med];return `<div class="p-head"><div class="p-iso" role="img" aria-label="Logo COE"></div><div class="p-brand">Centro Ocular Especializado<span>Oftalmología</span></div><div class="p-doc"><div class="nm">${esc(d.n)}</div><div class="es">Médico Oftalmólogo</div><div class="ce">${d.c}</div></div></div><hr class="p-rule"><hr class="p-rule thin">`}
 function qr(){let s=97,cells='';const N=21;
@@ -1333,7 +1341,7 @@ function paperStd(){
     <div class="how"><span class="p-eye">${oft?EYE[m.eye]:VIA_LBL[m.via]}</span>${m.taper?'<b>Esquema decreciente</b>':oft?`<b>${gtTxt(m)}</b> <b>${esc(fqTxt(m))}</b>`:`<b>${esc(posTxt(m))}</b>`}</div>
     ${m.taper?`<table class="p-esq">${fasesOf(m).map(ph=>`<tr><td>${esc(ph.n)}</td><td>${ph.d} días</td><td><b>${fasePos(ph)}</b></td></tr>`).join('')}</table><div class="how" style="font-size:16px">Después suspender. Total ${fasesDias(m)} días.</div>`:`<div class="how">${(oft||(!m.prn&&(+m.f||m.fh)))&&hrsOf(m)?`Horario: ${hrsOf(m).join(' · ')}. `:''}${dur}.</div>`}</div>`}).join('')}
   <div class="p-gen"><b>INDICACIONES:</b> ${genTxt()}</div>
-  <div class="p-foot"><div class="p-next"><span class="p-lab">Próxima cita</span><span class="p-val">${citaTxt()}</span></div><div class="p-sign"><b>${esc(DOCS[RX.med].n)}</b><br>${DOCS[RX.med].c}</div>${qr()}</div>
+  ${notaBox()}<div class="p-foot"><div class="p-next"><span class="p-lab">Próxima cita</span><span class="p-val">${citaTxt()}</span></div><div class="p-sign"><b>${esc(DOCS[RX.med].n)}</b><br>${DOCS[RX.med].c}</div>${qr()}</div>
   <div class="p-addr">${esc(SEDES[RX.sede])}</div></div>`;
 }
 /* ===== ilustrada: una tarjeta por medicina, solo lo indispensable ===== */
@@ -1369,8 +1377,8 @@ function paperIl(){
     ${m.taper?`<div class="il-phs">${fasesOf(m).map(ph=>`<div class="il-ph"><span class="il-phn">${esc(ph.n)}<small>${ph.d} días</small></span><div class="il-times sm">${SLOTS[ph.f].map(k=>`<div class="il-t">${ICON[k]}<div class="il-drops">${dropsN(ph.g)}</div></div>`).join('')}</div></div>`).join('')}</div>`
      :`<div class="il-times">${m.prn?'<div class="il-prn">SOLO SI HAY DOLOR</div>':''}${lb?`<div class="il-prn">${esc(lb)}</div>`:''}${sl.map(k=>`<div class="il-t">${ICON[k]}<div class="il-drops">${oft?dropsN(m.dose):doseIcons(m)}</div></div>`).join('')}</div>`}
     <div class="il-cal">${m.taper||!(DUN[m.dU]&&m.dU!=='d'&&m.dN)?cal(m.taper?fasesDias(m):(!oft&&f===0&&!m.fh&&!m.fx)?1:+m.d):cal(+m.dN)+`<div class="il-calu">${(+m.dN>1?DUN[m.dU][1]:DUN[m.dU][0]).toUpperCase()}</div>`}</div>
-    <div class="il-fam">${esc(PROD.find(x=>x.id===m.pid).nm)} · ${oft?EYE[m.eye].toLowerCase():VIA_LBL[m.via].toLowerCase()} · ${!oft?posTxt(m)+' · '+durTxt(m).toLowerCase():m.taper?'esquema decreciente: '+fasesOf(m).map(ph=>`${ph.n} ${fasePos(ph)}`).join('; '):`${gtTxt(m)} ${esc(fqTxt(m))}${f===6&&!m.fh&&!m.fx?' (también a medianoche y madrugada)':''} · ${m.taper?fasesDias(m)+' días':(+m.d?durLbl(m):'no suspender')}`}</div></div>`}).join('')}
-  <div class="p-foot" style="grid-template-columns:1fr auto"><div class="p-next"><span class="p-lab">Próxima cita</span><span class="p-val">${citaTxt()}</span></div>${qr()}</div>
+    <div class="il-fam">${esc(PROD.find(x=>x.id===m.pid).nm)} · ${oft?EYE[m.eye].toLowerCase():VIA_LBL[m.via].toLowerCase()} · ${!oft?posTxt(m)+' · '+durTxt(m).toLowerCase():m.taper?'esquema decreciente: '+fasesOf(m).map(ph=>`${ph.n} ${fasePos(ph)}`).join('; '):`${gtTxt(m)} ${esc(fqTxt(m))}${f===6&&!m.fh&&!m.fx&&!esLubDia(m)?' (también a medianoche y madrugada)':''} · ${m.taper?fasesDias(m)+' días':(+m.d?durLbl(m):'no suspender')}`}</div></div>`}).join('')}
+  ${notaBox()}<div class="p-foot" style="grid-template-columns:1fr auto"><div class="p-next"><span class="p-lab">Próxima cita</span><span class="p-val">${citaTxt()}</span></div>${qr()}</div>
   <div class="p-addr">${esc(SEDES[RX.sede])}</div></div>`;
 }
 
@@ -1458,6 +1466,7 @@ function bind(){
  M.querySelectorAll('[data-age]').forEach(b=>b.onclick=()=>{RX.edad=Math.max(0,(+RX.edad||0)+(+b.dataset.age));render()});
  const rc=$('#rxCita');if(rc)rc.onchange=()=>{RX.cita=rc.value;RX.hora=null;render()};
  M.querySelectorAll('[data-cmodo]').forEach(b=>b.onclick=()=>{const k=b.dataset.cmodo;RX.abierta=k==='ab';RX.sinCita=k==='no';if(k!=='ag'){RX.hora=null}else if(!RX.cita)RX.cita=addDays(7);render()});
+ const rnt=$('#rxNota');if(rnt){rnt.oninput=()=>{RX.notaCita=rnt.value};rnt.onchange=()=>{RX.notaCita=rnt.value;render()}}
  const rat=$('#rxAbTxt');if(rat)rat.onchange=()=>{RX.abiertaTxt=rat.value;render()};
  M.querySelectorAll('[data-cita]').forEach(b=>b.onclick=()=>{RX.abierta=false;RX.sinCita=false;RX.cita=addDays(+b.dataset.cita);RX.hora=null;render()});
  M.querySelectorAll('[data-dia]').forEach(b=>b.onclick=()=>{RX.abierta=false;RX.sinCita=false;RX.cita=b.dataset.dia;RX.hora=null;render()});
@@ -2021,7 +2030,7 @@ function rxText(){const d=DOCS[RX.med];const L=[];
   if(m.taper){L.push(nm+', esquema decreciente:');fasesOf(m).forEach(ph=>L.push(`   • ${ph.n} (${ph.d} días): ${fasePos(ph)}`));L.push(`   Después suspender. Total ${fasesDias(m)} días.`)}
   else L.push(`${nm}: ${gtTxt(m)} ${fqTxt(m)}${hrsOf(m)?` (${hrsOf(m).join(' · ')})`:''}, ${m.d?`durante ${durLbl(m)}`:'no suspender hasta nueva indicación'}.`)});
  L.push('');L.push('Indicaciones: '+genTxt());
- L.push(`Próxima cita: ${citaTxt()}`);L.push('');L.push('Citas e informes: (459) 100 0431 · WhatsApp: (459) 134 55 29');return L.join('\n')}
+ L.push(`Próxima cita: ${citaTxt()}`);if((RX.notaCita||'').trim())L.push('Notas: '+RX.notaCita.trim());L.push('');L.push('Citas e informes: (459) 100 0431 · WhatsApp: (459) 134 55 29');return L.join('\n')}
 async function copyRx(){const t=rxText();try{await navigator.clipboard.writeText(t);toast('Receta copiada. Péguela en WhatsApp, correo o el expediente.')}
  catch(e){const ta=document.createElement('textarea');ta.value=t;ta.style.cssText='position:fixed;left:-9999px';document.body.appendChild(ta);ta.select();let ok=false;try{ok=document.execCommand('copy')}catch(_){}ta.remove();
   if(ok)toast('Receta copiada.');else showMsg('Copiar receta',`<textarea id="cpT" rows="14" style="width:100%;font-family:var(--f-mono);font-size:12px">${esc(t)}</textarea><p class="note">Seleccione todo y copie.</p>`)}
@@ -2043,10 +2052,10 @@ async function printRx(mode){
 }
 window.addEventListener('afterprint',()=>{const pa=$('#printArea');if(pa)pa.innerHTML=''});
 function newRx(){
- const hay=RX.pac||RX.edad||RX.dx||RX.tel||RX.meds.length||RX.cita;
+ const hay=RX.pac||RX.edad||RX.dx||RX.tel||RX.meds.length||RX.cita||RX.notaCita;
  if(hay&&rxFolio()==='SIN GUARDAR'&&!confirm('La receta actual NO está guardada.\n¿Borrar todos los datos e iniciar una receta nueva?'))return;
  const keep={med:RX.med,sede:RX.sede,cal:RX.cal};
- RX={abierta:false,sinCita:false,abiertaTxt:'',hora:null,turno:null,cal:keep.cal,tel:'',motivo:'Subsecuente',promos:false,folio:null,saved:null,pac:'',edad:'',dx:'',med:keep.med,sede:keep.sede,cita:'',meds:[],view:'std'};
+ RX={abierta:false,sinCita:false,abiertaTxt:'',notaCita:'',hora:null,turno:null,cal:keep.cal,tel:'',motivo:'Subsecuente',promos:false,folio:null,saved:null,pac:'',edad:'',dx:'',med:keep.med,sede:keep.sede,cita:'',meds:[],view:'std'};
  CITA_OK=null;MODAL=null;render();window.scrollTo(0,0);
  const pi=document.getElementById('rxPac');if(pi)pi.focus();
  toast('Receta nueva: se borraron los datos anteriores.')}
@@ -2057,7 +2066,7 @@ async function saveRx(){
  {const fo=faltaOjo();if(fo.length){toast(`Falta elegir el ojo (OD, OI o AO) en el medicamento ${fo.join(', ')}.`);return}}
  if(!sb){RX.folio='DEMO-'+String(Date.now()).slice(-5);RX.saved=rxHash();toast('Modo demostración: la receta no se guardó en la base de datos.');render();return}
  const meds=RX.meds.map(m=>{const p=PROD.find(x=>x.id===m.pid);return{clave:p.cl,producto:p.nm,principio:p.pa,via:m.via||'oft',unidad:isOft(m)?'gota':m.uni,prn:!!m.prn,dosis:m.dose,cada_horas:m.fh||null,frecuencia:fqTxt(m),duracion:m.d?durLbl(m):null,ojo:isOft(m)?m.eye:null,gotas:m.dose,veces_dia:m.taper?null:m.f,dias:m.taper?fasesDias(m):m.d,reduccion:!!m.taper,...(m.taper?{fases:fasesOf(m)}:{})}});
- const d=await db(sb.from('rec_recetas').insert({paciente:RX.pac,edad:+RX.edad||null,diagnostico:RX.dx,medico:DOCS[RX.med].n,sede:RX.sede==='tac'?'Tacámbaro':'Morelia',proxima_cita:RX.abierta||RX.sinCita?null:(RX.cita||null),cita_abierta:!!RX.abierta,telefono:RX.tel||null,motivo_cita:RX.sinCita?'Sin cita subsecuente':(RX.motivo||null),cita_inicio:!RX.abierta&&!RX.sinCita&&RX.hora!=null?slotDate(RX.cita,RX.hora).toISOString():null,cita_calendario:(CALS.find(c=>String(c.id)===String(RX.cal))||{}).nombre||null,acepta_promos:!!RX.promos,medicamentos:meds,creada_por:ME?ME.nombre:PERFILES[eff()]}).select().single(),'Receta');
+ const d=await db(sb.from('rec_recetas').insert({paciente:RX.pac,edad:+RX.edad||null,diagnostico:RX.dx,medico:DOCS[RX.med].n,sede:RX.sede==='tac'?'Tacámbaro':'Morelia',proxima_cita:RX.abierta||RX.sinCita?null:(RX.cita||null),cita_abierta:!!RX.abierta,telefono:RX.tel||null,motivo_cita:RX.sinCita?'Sin cita subsecuente':(RX.motivo||null),cita_inicio:!RX.abierta&&!RX.sinCita&&RX.hora!=null?slotDate(RX.cita,RX.hora).toISOString():null,cita_calendario:(CALS.find(c=>String(c.id)===String(RX.cal))||{}).nombre||null,acepta_promos:!!RX.promos,nota_cita:(RX.notaCita||'').trim()||null,medicamentos:meds,creada_por:ME?ME.nombre:PERFILES[eff()]}).select().single(),'Receta');
  if(!d)return;RX.folio=d.folio;RX.saved=rxHash();RXHOY.unshift(d);logDb('receta_emitida',{folio:d.folio});toast(String(d.folio).startsWith('PEND-')?`Receta guardada sin red (folio provisional ${d.folio}). Se sube sola al volver la conexión.`:`Receta ${d.folio} guardada.`);render();
 }
 /* ===== sesión: usuario + contraseña, cierres 14:30 y 18:30 ===== */
