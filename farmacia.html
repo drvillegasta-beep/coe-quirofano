@@ -1074,7 +1074,10 @@ function newMed(p){const v=viaDef(p),r=dosisDe(p)||{},via=r.via||v.via;
 const gtTxt=m=>m.uni==='ung'?'Aplicar dentro del párpado':`${m.dose} gota${m.dose>1?'s':''}`;
 const faltaOjo=()=>RX.meds.map((m,i)=>isOft(m)&&!m.eye?i+1:0).filter(Boolean);
 function fqTxt(m){if(m.fx&&m.fx.trim())return m.fx.trim();if(m.fh){const h=+m.fh;return h===24?'una vez al día':h>24&&h%24===0?`cada ${h/24} días`:`cada ${h} hora${h>1?'s':''}`}return FREQ[m.f]||''}
-function hrsOf(m){if(m.fx&&m.fx.trim())return null;if(m.fh){const h=+m.fh;if(h>=4&&h<=24&&24%h===0){const o=[];for(let t=0;t<24;t+=h){const x=(8+t)%24;o.push(x===0?'12 am':x===12?'12 pm':x<12?x+' am':(x-12)+' pm')}return o}return null}return HOURS[m.f]||null}
+// Systane y Refresh cada 4 horas: solo de día, sin las gotas de las 11 pm y 3 am (indicación del Director, dic 2026).
+const HRS_LUB=['7 am','11 am','3 pm','7 pm'];
+const esLubDia=m=>{const p=PROD.find(x=>x.id===m.pid);return !!p&&/SYSTANE|REFRESH/.test(normTx([p.nm,p.d].join(' ')))};
+function hrsOf(m){if(m.fx&&m.fx.trim())return null;if((m.fh?+m.fh===4:+m.f===6)&&esLubDia(m))return HRS_LUB;if(m.fh){const h=+m.fh;if(h>=4&&h<=24&&24%h===0){const o=[];for(let t=0;t<24;t+=h){const x=(8+t)%24;o.push(x===0?'12 am':x===12?'12 pm':x<12?x+' am':(x-12)+' pm')}return o}return null}return HOURS[m.f]||null}
 function slotsOf(m){if(m.fx&&m.fx.trim())return[];if(m.fh){const h=+m.fh;if(h>24)return['man'];const n=Math.round(24/h);return SLOTS[n]||(n>6?SLOTS[6]:['man'])}return SLOTS[+m.f]||['man']}
 const fqLbl=m=>m.fx&&m.fx.trim()?m.fx.trim().toUpperCase():(m.fh&&(+m.fh>24||+m.fh<4))?fqTxt(m).toUpperCase():'';
 function posTxt(m){if(isOft(m))return `${gtTxt(m)} ${fqTxt(m)}`;
