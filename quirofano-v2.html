@@ -357,7 +357,7 @@ tr.r-crit td{background:var(--rojo2)}tr.r-crit td:first-child{box-shadow:inset 4
    ============================================================ */
 const SUPA_URL='https://ckjkdenwqicdjvodflba.supabase.co';
 const SUPA_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNramtkZW53cWljZGp2b2RmbGJhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzM2MDIzMzgsImV4cCI6MjA4OTE3ODMzOH0.7pd1oAevIWY81e0DTSMBFtzSECfQNa_mOqstG_UEj-0';
-const VERSION='3.43';
+const VERSION='3.44';
 const PRECIO_CAMPANA=14900; // precio por ojo en campañas
 const TEMAS=[['grafito','Grafito y salvia'],['noche','Azul noche'],['pizarra','Pizarra y champaña'],['claro','Claro cálido']];
 const aplicarTema=t=>{try{document.documentElement.dataset.tema=t||safeLS('qx_tema')||cfg('tema','claro')}catch(e){}};
@@ -2864,6 +2864,7 @@ function subirVarios(){if(!puedeSubirPago())return toast('Sin permiso para subir
         it.monto=l.pago!=null?l.pago:(l.montos[0]||0);it.folio=l.folio||'';
         const fits=x=>{const fx=pagoCamp(x.p),pv=L.filter(o=>o!==it&&o.rid===x.p.id&&o.idx<it.idx).reduce((a,o)=>a+num(o.monto),0);return (l.acum!=null&&Math.abs(fx.pag+pv+it.monto-l.acum)<=0.5)||(l.tipo==='liquidacion'&&fx.tot&&Math.abs(fx.pag+pv+it.monto-fx.tot)<=0.5)};
         let el=pc.rows.filter(fits);if(!el.length&&l.tipo==='anticipo')el=pc.rows.filter(x=>pagoCamp(x.p).pag===0);
+        const fe=pc.rows.filter(x=>x.p.dia);if(el.length!==1&&fe.length===1)el=fe;
         if(el.length===1){it.rid=el[0].p.id;it.ojoOk=true}else if(pc.rows.length===1){it.rid=pc.rows[0].p.id;it.ojoOk=true}else if(pc.rows.length){const o=(el.length?el:pc.rows).slice().sort((a,b)=>(b.activa-a.activa)||(pagoCamp(b.p).saldo-pagoCamp(a.p).saldo))[0];it.rid=o.p.id;it.ojoOk=false}
         const r=F.find(x=>x.p.id===it.rid),fr=r?pagoCamp(r.p):null;
         it.tipo=l.tipo||(fr&&fr.tot&&Math.abs(fr.pag+it.monto-fr.tot)<=0.5?'liquidacion':'');
@@ -3013,7 +3014,7 @@ function pagoCampana(id,elegido){
   m.querySelector('.acts').insertAdjacentHTML('beforebegin','<div id="cgC" style="margin:8px 0"></div>');
   const otros=(S.campPac||[]).filter(x=>x.id!==p.id&&!x.reprogramado_a&&cpKey(x)===cpKey(p));
   const irOjo=(oid)=>{const fi=m.querySelector('#cgA'),file=fi&&fi.files[0];m.remove();pagoCampana(oid,true);if(file){setTimeout(()=>{try{const ns=document.querySelectorAll('#cgA'),n=ns[ns.length-1];const dt=new DataTransfer();dt.items.add(file);n.files=dt.files;n.dispatchEvent(new Event('change'))}catch(e){}},80)}};
-  {const ojos=[p,...otros].sort((a,b)=>String(a.ojo).localeCompare(String(b.ojo))||cnCamp(a.campana_id)-cnCamp(b.campana_id));const marcado=elegido||otros.length===0;
+  {const ojos=[p,...otros].sort((a,b)=>String(a.ojo).localeCompare(String(b.ojo))||cnCamp(a.campana_id)-cnCamp(b.campana_id));const marcado=elegido||otros.length===0||(!!p.dia&&!otros.some(o=>o.dia));
    m.querySelector('.muted').insertAdjacentHTML('afterend',`<div class="lect ${marcado?'':'bad'}" style="margin:8px 0"><b>¿A qué ojo corresponde este pago? (obligatorio)</b>${ojos.map(o=>{const fo=pagoCamp(o);return `<label style="display:flex;gap:8px;align-items:center;margin-top:6px;font-weight:${o.id===p.id?'700':'400'};text-transform:none;letter-spacing:0;font-size:14px;color:var(--ink)"><input type="radio" name="cgOjo" value="${o.id}" ${o.id===p.id&&marcado?'checked':''} style="width:auto;min-height:0"> Ojo <b>${h(o.ojo||'')}</b> · ${cnCamp(o.campana_id)}ª campaña · ${o.dia?'cirugía '+fCorta(o.dia):'sin fecha'} · pagado ${money(fo.pag)} de ${money(fo.tot)}${o.operado?' · ✓ operado':''}</label>`}).join('')}</div><div id="cgSug"></div>`);
    m.querySelectorAll('input[name=cgOjo]').forEach(r=>r.onchange=()=>{if(r.value!==p.id)irOjo(r.value);else{r.closest('.lect').classList.remove('bad')}})}
   m._sugerir=l=>{const c=m.querySelector('#cgSug');if(!c||!l)return;const pg=l.pago!=null?l.pago:num(m.querySelector('#cgM').value);if(!(pg>0)){c.innerHTML='';return}
