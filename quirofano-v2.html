@@ -357,7 +357,7 @@ tr.r-crit td{background:var(--rojo2)}tr.r-crit td:first-child{box-shadow:inset 4
    ============================================================ */
 const SUPA_URL='https://ckjkdenwqicdjvodflba.supabase.co';
 const SUPA_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNramtkZW53cWljZGp2b2RmbGJhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzM2MDIzMzgsImV4cCI6MjA4OTE3ODMzOH0.7pd1oAevIWY81e0DTSMBFtzSECfQNa_mOqstG_UEj-0';
-const VERSION='3.41';
+const VERSION='3.42';
 const PRECIO_CAMPANA=14900; // precio por ojo en campañas
 const TEMAS=[['grafito','Grafito y salvia'],['noche','Azul noche'],['pizarra','Pizarra y champaña'],['claro','Claro cálido']];
 const aplicarTema=t=>{try{document.documentElement.dataset.tema=t||safeLS('qx_tema')||cfg('tema','claro')}catch(e){}};
@@ -2770,8 +2770,13 @@ function cpPersonas(rf){const camps=(S.camps||[]).slice().sort((a,b)=>String(a.c
 const CC_GRP={pago:['Con anticipo',x=>x.pag>0],liq:['Liquidados',x=>x.liq],saldo:['Con saldo pendiente',x=>x.pag>0&&!x.liq],porcomp:['Comprobantes por revisar',x=>(x.p.comprobantes||[]).some(c=>!c.rechazado_por&&!c.validado_por)],rech:['No corresponden',x=>(x.p.comprobantes||[]).some(c=>c.rechazado_por)],oper:['Operados',x=>x.p.operado],nooper:['Con anticipo y no operados',x=>x.pag>0&&!x.p.operado],sinpago:['Sin pago',x=>!(x.pag>0),g=>!g.conPago],todos:['Todos',()=>true],
   aclarar:['⚠ No suman el total / por aclarar',x=>{const cs=(x.p.comprobantes||[]).filter(c=>!c.rechazado_por);return x.pag>x.tot+0.5||(cs.some(c=>c.tipo==='liquidacion')&&Math.abs(x.pag-x.tot)>0.5)||cs.some(c=>c.aclaracion)}],
   cok:['✓ Anticipo y programado',x=>x.pag>0&&!!x.p.dia],csp:['⚠ Anticipo sin programar',x=>x.pag>0&&!x.p.dia],csa:['⚠ Programado sin anticipo',x=>!(x.pag>0)&&!!x.p.dia]};
+/* operados: los programados en un día de cirugía que ya pasó (salvo que se haya quitado la marca a mano) */
+async function operadosPorProgramacion(){const hoy=hoyISO(),L=(S.campPac||[]).filter(p=>p.dia&&p.dia<hoy&&!p.operado&&!p.reprogramado_a&&!p.operado_por);if(!L.length||OFF.on)return;
+  const now=new Date().toISOString();try{for(const p of L){const upd={operado:true,operado_at:p.dia+'T12:00:00',operado_por:'Programación quirúrgica'};await sb.from('qx_campana_pacientes').update(upd).eq('id',p.id);Object.assign(p,upd)}
+    await logA('campana_operados_programacion','qx_campana_pacientes',null,{ojos:L.length});toast(L.length+' ojo(s) marcados como operados por la programación quirúrgica');render()}catch(e){}}
 function ccIr(cn,f){Object.assign(S.sub,{ccC:String(cn),ccF:f,ccD:'',ccO:'',ccQ:'',ccOpen:''});render();setTimeout(()=>{const e=document.getElementById('ccLista');if(e)e.scrollIntoView({behavior:'smooth',block:'start'})},60)}
 function vControlCamp(){
+  if(!window._opProg){window._opProg=1;setTimeout(operadosPorProgramacion,50)}
   const camps=(S.camps||[]).slice().sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at)));
   const f=CC_GRP[S.sub.ccF]?S.sub.ccF:'pago',fc=S.sub.ccC||'todas',fo=S.sub.ccO||'',fd=S.sub.ccD||'',qq=normTxt(S.sub.ccQ||''),num1=/^\d+$/.test(fc);
   const P=num1?cpPersonas(x=>x.cn==+fc):cpPersonas();
@@ -2900,7 +2905,7 @@ function fichaCamp(g){const ed=can.programar()||can.cotizar();
        ${can.validar()&&e!=='ok'?`<button class="btn sm" onclick="comprobarPago('${p.id}:${i}')">✓</button>`:''}${can.validar()&&e==='pend'?`<button class="btn sm sec" onclick="rechazarPago('${p.id}:${i}')">No corresponde</button>`:''}</div>`}).join('')||'<div class="muted">Sin comprobantes.</div>'}</div></div>`}).join('')}</div>`}
 async function operadoCamp(id){const p=S.campPac.find(x=>x.id===id);if(!p)return;const nuevo=!p.operado;
   if(!await confirmar(nuevo?`¿Marcar como <b>operado</b> a ${h(p.paciente_nombre)} · ojo ${h(p.ojo||'')}?`:`¿Quitar la marca de operado a ${h(p.paciente_nombre)} · ojo ${h(p.ojo||'')}?`,nuevo?'Marcar operado':'Quitar operado',nuevo?'Sí, operado':'Quitar'))return;
-  const upd={operado:nuevo,operado_at:nuevo?new Date().toISOString():null,operado_por:nuevo?S.user.nombre:null,updated_at:new Date().toISOString()};
+  const upd={operado:nuevo,operado_at:nuevo?new Date().toISOString():null,operado_por:nuevo?S.user.nombre:'No operado · '+S.user.nombre,updated_at:new Date().toISOString()};
   try{await q(sb.from('qx_campana_pacientes').update(upd).eq('id',id),'Marcar operado');Object.assign(p,upd);await logA(nuevo?'campana_operado':'campana_no_operado','qx_campana_pacientes',id,{paciente:p.paciente_nombre,ojo:p.ojo});toast(nuevo?'Marcado como operado':'Se quitó la marca');render()}catch(e){}}
 function exportControlCamp(){const camps=(S.camps||[]).slice().sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at)));
   const rows=[['Paciente','Teléfonos','Campaña','Ojo','Fecha cirugía','LIO','Total','Pagado','Saldo','Liquidado','Operado','Conciliación','Comprobantes','Por revisar','No corresponden']];
@@ -2929,18 +2934,19 @@ async function unificarTodos(){const G=gemelosCamp();if(!G.length)return toast('
   if(!await confirmar(`Hay <b>${G.length}</b> ojo(s) registrados en dos campañas (misma persona y mismo ojo, sin operar en la primera):<br>${G.map(x=>h(x.dst.paciente_nombre)+' · '+h(x.dst.ojo)).join('<br>')}<br><br>Se unificarán en el registro de la campaña más reciente con todos sus pagos.`,'Unificar reprogramados','Unificar todos'))return;
   if(!await pedirPIN('Unificar '+G.length+' ojos reprogramados'))return;let n=0;for(const {src,dst} of G){try{src.comprobantes_prev=src.comprobantes;await unificarOjo(src,dst,true);n++}catch(e){}}
   toast(n+' ojo(s) unificados');await loadAll();render()}
-function pagoCampana(id){
+function pagoCampana(id,elegido){
   const p=S.campPac.find(x=>x.id===id),f=pagoCamp(p);
   const m=modal(`${mhead('Pago · '+h(p.paciente_nombre)+' '+h(p.ojo||''))}<div class="muted">Total ${money(f.tot)} · pagado ${money(f.pag)} · saldo <b>${money(f.saldo)}</b></div>
-  <div class="grid2"><div><label>Tipo</label><select id="cgT"><option value="anticipo" ${f.pag?'':'selected'}>Anticipo</option><option value="abono" ${f.pag?'selected':''}>Abono</option><option value="liquidacion">Liquidación (salda la cuenta)</option></select></div><div><label>Monto de ESTE pago</label><input id="cgM" type="number" inputmode="decimal" value=""></div>
+  <div class="grid2"><div><label>Tipo (obligatorio)</label><select id="cgT"><option value="" selected>— elige —</option><option value="anticipo">Anticipo</option><option value="abono">Abono</option><option value="liquidacion">Liquidación (salda la cuenta)</option></select></div><div><label>Monto de ESTE pago</label><input id="cgM" type="number" inputmode="decimal" value=""></div>
   <div><label>Método</label><select id="cgMe">${['Efectivo','Tarjeta','Transferencia','Depósito'].map(o=>`<option>${o}</option>`).join('')}</select></div><div><label>Folio / referencia</label><input id="cgF"></div></div>
   <label>Comprobante (obligatorio · se lee solo)</label><input type="file" id="cgA" accept="image/*,application/pdf" capture="environment">
   <div class="acts"><button class="btn" id="ok">Guardar con PIN</button></div>`,'sm');
   m.querySelector('.acts').insertAdjacentHTML('beforebegin','<div id="cgC" style="margin:8px 0"></div>');
   const otros=(S.campPac||[]).filter(x=>x.id!==p.id&&!x.reprogramado_a&&cpKey(x)===cpKey(p));
-  const irOjo=(oid)=>{const fi=m.querySelector('#cgA'),file=fi&&fi.files[0];m.remove();pagoCampana(oid);if(file){setTimeout(()=>{try{const ns=document.querySelectorAll('#cgA'),n=ns[ns.length-1];const dt=new DataTransfer();dt.items.add(file);n.files=dt.files;n.dispatchEvent(new Event('change'))}catch(e){}},80)}};
-  if(otros.length){m.querySelector('.muted').insertAdjacentHTML('afterend',`<div class="lect" style="margin:8px 0"><b>Este paciente tiene otro(s) ojo(s) en campaña.</b> Verifica que el pago sea del ojo ${h(p.ojo||'')}:${otros.map(o=>{const fo=pagoCamp(o);return `<div style="display:flex;gap:6px;align-items:center;margin-top:4px"><span style="flex:1">${cnCamp(o.campana_id)}ª · <b>${h(o.ojo||'')}</b> · ${o.dia?fCorta(o.dia):'sin fecha'} · pagado <b>${money(fo.pag)}</b> de ${money(fo.tot)}</span><button type="button" class="btn sm sec" data-ojo="${o.id}">Registrar en ${h(o.ojo||'')}</button></div>`}).join('')}</div><div id="cgSug"></div>`);
-    m.querySelectorAll('[data-ojo]').forEach(b=>b.onclick=()=>irOjo(b.dataset.ojo))}
+  const irOjo=(oid)=>{const fi=m.querySelector('#cgA'),file=fi&&fi.files[0];m.remove();pagoCampana(oid,true);if(file){setTimeout(()=>{try{const ns=document.querySelectorAll('#cgA'),n=ns[ns.length-1];const dt=new DataTransfer();dt.items.add(file);n.files=dt.files;n.dispatchEvent(new Event('change'))}catch(e){}},80)}};
+  {const ojos=[p,...otros].sort((a,b)=>String(a.ojo).localeCompare(String(b.ojo))||cnCamp(a.campana_id)-cnCamp(b.campana_id));const marcado=elegido||otros.length===0;
+   m.querySelector('.muted').insertAdjacentHTML('afterend',`<div class="lect ${marcado?'':'bad'}" style="margin:8px 0"><b>¿A qué ojo corresponde este pago? (obligatorio)</b>${ojos.map(o=>{const fo=pagoCamp(o);return `<label style="display:flex;gap:8px;align-items:center;margin-top:6px;font-weight:${o.id===p.id?'700':'400'};text-transform:none;letter-spacing:0;font-size:14px;color:var(--ink)"><input type="radio" name="cgOjo" value="${o.id}" ${o.id===p.id&&marcado?'checked':''} style="width:auto;min-height:0"> Ojo <b>${h(o.ojo||'')}</b> · ${cnCamp(o.campana_id)}ª campaña · ${o.dia?'cirugía '+fCorta(o.dia):'sin fecha'} · pagado ${money(fo.pag)} de ${money(fo.tot)}${o.operado?' · ✓ operado':''}</label>`}).join('')}</div><div id="cgSug"></div>`);
+   m.querySelectorAll('input[name=cgOjo]').forEach(r=>r.onchange=()=>{if(r.value!==p.id)irOjo(r.value);else{r.closest('.lect').classList.remove('bad')}})}
   m._sugerir=l=>{const c=m.querySelector('#cgSug');if(!c||!l)return;const pg=l.pago!=null?l.pago:num(m.querySelector('#cgM').value);if(!(pg>0)){c.innerHTML='';return}
     const fits=x=>{const fx=pagoCamp(x);return (l.acum!=null&&Math.abs(fx.pag+pg-l.acum)<=0.5)||(l.tipo==='liquidacion'&&fx.tot&&Math.abs(fx.pag+pg-fx.tot)<=0.5)};
     if(fits(p)){c.innerHTML='';return}const o=otros.find(x=>pagoCamp(x).pag>0&&fits(x));
@@ -2950,7 +2956,7 @@ function pagoCampana(id){
     m.querySelector('#cgUni').onclick=async()=>{if(await unificarGemelo(p.id)){m.remove();const d=gm.dst;pagoCampana(d.id)}}}}
   ligarComprobante(m,'#cgA','#cgM','#cgF',p.paciente_nombre);
   const cTipo=m.querySelector('#cgT'),cMo=m.querySelector('#cgM');
-  const probs=()=>{const mo=num(cMo.value),t=cTipo.value,su=f.pag+mo,l=m._lect||{},out=[];if(!(mo>0))return out;
+  const probs=()=>{const mo=num(cMo.value),t=cTipo.value||(f.pag>0?'liquidacion':'anticipo'),su=f.pag+mo,l=m._lect||{},out=[];if(!(mo>0))return out;
     if(f.pag>0&&f.tot&&Math.abs(mo-f.tot)<0.5)out.push(`Capturaste ${money(mo)}, que es el total de la cirugía, pero ya tiene ${money(f.pag)} de anticipo. El pago de este comprobante debería ser el saldo de ${money(f.saldo)}.`);
     else if(t==='liquidacion'&&f.tot&&Math.abs(su-f.tot)>0.5)out.push(`Anticipo(s) registrados ${money(f.pag)} + este pago ${money(mo)} = ${money(su)}: <b>no suma ${money(f.tot)}</b>.`);
     if(l.acum!=null&&Math.abs(l.acum-su)>0.5)out.push(`La nota dice "Total pagado ${money(l.acum)}", pero en el sistema quedaría pagado ${money(su)}. Puede faltar registrar un anticipo o haber un error.`);
@@ -2964,6 +2970,7 @@ function pagoCampana(id){
     if(l.pago!=null&&num(cMo.value)!==l.pago){cMo.value=l.pago;cMo.dispatchEvent(new Event('input'))}cuadre();m._sugerir&&m._sugerir(l)};
   cMo.addEventListener('input',cuadre);cTipo.addEventListener('change',cuadre);
   m.querySelector('#ok').onclick=async()=>{let t=m.querySelector('#cgT').value;const mo=num(m.querySelector('#cgM').value),file=m.querySelector('#cgA').files[0];
+    if(!m.querySelector('input[name=cgOjo]:checked'))return toast('Indica a qué ojo corresponde el pago',true);if(!t)return toast('Indica si es anticipo, abono o liquidación',true);
     if(mo<=0)return toast('Captura el monto',true);if(!file)return toast('El comprobante es obligatorio',true);
     if(f.tot&&f.pag+mo>f.tot+0.5)return toast(f.pag>0?`Ya tiene ${money(f.pag)} pagado; ${money(mo)} excede el total por ${money(f.pag+mo-f.tot)}. Captura solo el pago de este comprobante (saldo ${money(f.saldo)}).`:`Excede el total por ${money(f.pag+mo-f.tot)}. El saldo es ${money(f.saldo)}.`,true);
     const lectura=await confirmarLectura(m._lect,mo);if(!lectura)return;
