@@ -357,7 +357,7 @@ tr.r-crit td{background:var(--rojo2)}tr.r-crit td:first-child{box-shadow:inset 4
    ============================================================ */
 const SUPA_URL='https://ckjkdenwqicdjvodflba.supabase.co';
 const SUPA_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNramtkZW53cWljZGp2b2RmbGJhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzM2MDIzMzgsImV4cCI6MjA4OTE3ODMzOH0.7pd1oAevIWY81e0DTSMBFtzSECfQNa_mOqstG_UEj-0';
-const VERSION='3.40';
+const VERSION='3.41';
 const PRECIO_CAMPANA=14900; // precio por ojo en campañas
 const TEMAS=[['grafito','Grafito y salvia'],['noche','Azul noche'],['pizarra','Pizarra y champaña'],['claro','Claro cálido']];
 const aplicarTema=t=>{try{document.documentElement.dataset.tema=t||safeLS('qx_tema')||cfg('tema','claro')}catch(e){}};
@@ -2937,6 +2937,15 @@ function pagoCampana(id){
   <label>Comprobante (obligatorio · se lee solo)</label><input type="file" id="cgA" accept="image/*,application/pdf" capture="environment">
   <div class="acts"><button class="btn" id="ok">Guardar con PIN</button></div>`,'sm');
   m.querySelector('.acts').insertAdjacentHTML('beforebegin','<div id="cgC" style="margin:8px 0"></div>');
+  const otros=(S.campPac||[]).filter(x=>x.id!==p.id&&!x.reprogramado_a&&cpKey(x)===cpKey(p));
+  const irOjo=(oid)=>{const fi=m.querySelector('#cgA'),file=fi&&fi.files[0];m.remove();pagoCampana(oid);if(file){setTimeout(()=>{try{const ns=document.querySelectorAll('#cgA'),n=ns[ns.length-1];const dt=new DataTransfer();dt.items.add(file);n.files=dt.files;n.dispatchEvent(new Event('change'))}catch(e){}},80)}};
+  if(otros.length){m.querySelector('.muted').insertAdjacentHTML('afterend',`<div class="lect" style="margin:8px 0"><b>Este paciente tiene otro(s) ojo(s) en campaña.</b> Verifica que el pago sea del ojo ${h(p.ojo||'')}:${otros.map(o=>{const fo=pagoCamp(o);return `<div style="display:flex;gap:6px;align-items:center;margin-top:4px"><span style="flex:1">${cnCamp(o.campana_id)}ª · <b>${h(o.ojo||'')}</b> · ${o.dia?fCorta(o.dia):'sin fecha'} · pagado <b>${money(fo.pag)}</b> de ${money(fo.tot)}</span><button type="button" class="btn sm sec" data-ojo="${o.id}">Registrar en ${h(o.ojo||'')}</button></div>`}).join('')}</div><div id="cgSug"></div>`);
+    m.querySelectorAll('[data-ojo]').forEach(b=>b.onclick=()=>irOjo(b.dataset.ojo))}
+  m._sugerir=l=>{const c=m.querySelector('#cgSug');if(!c||!l)return;const pg=l.pago!=null?l.pago:num(m.querySelector('#cgM').value);if(!(pg>0)){c.innerHTML='';return}
+    const fits=x=>{const fx=pagoCamp(x);return (l.acum!=null&&Math.abs(fx.pag+pg-l.acum)<=0.5)||(l.tipo==='liquidacion'&&fx.tot&&Math.abs(fx.pag+pg-fx.tot)<=0.5)};
+    if(fits(p)){c.innerHTML='';return}const o=otros.find(x=>pagoCamp(x).pag>0&&fits(x));
+    c.innerHTML=o?`<div class="lect bad" style="margin:8px 0">⚠ Este comprobante parece ser del <b>ojo ${h(o.ojo||'')}</b> (${cnCamp(o.campana_id)}ª campaña): su anticipo de ${money(pagoCamp(o).pag)} + ${money(pg)} = ${money(pagoCamp(o).pag+pg)}${l.acum!=null?', igual al "Total pagado" de la nota':''}.<div style="margin-top:6px"><button type="button" class="btn sm" id="cgIr">Pasar este pago al ${h(o.ojo||'')}</button></div></div>`:'';
+    const b=c.querySelector('#cgIr');if(b)b.onclick=()=>irOjo(o.id)};
   {const gm=gemeloDe(p);if(gm){const o=gm.src.id===p.id?gm.dst:gm.src,fo=pagoCamp(o);m.querySelector('.muted').insertAdjacentHTML('afterend',`<div class="lect bad" style="margin:8px 0">⚠ Este ojo también está en la <b>${cnCamp(o.campana_id)}ª campaña</b>${o.dia?' ('+fCorta(o.dia)+')':''} con <b>${money(fo.pag)}</b> pagado${(o.comprobantes||[]).length?': '+(o.comprobantes||[]).filter(c=>!c.rechazado_por).map(c=>money(c.monto)+' '+(c.tipo||'')+(c.folio?' ref. '+h(c.folio):'')).join(', '):''}. Si es la misma cirugía reprogramada, unifícalo primero para que el anticipo cuente aquí.<div style="margin-top:6px"><button type="button" class="btn sm" id="cgUni">Unificar y seguir</button></div></div>`);
     m.querySelector('#cgUni').onclick=async()=>{if(await unificarGemelo(p.id)){m.remove();const d=gm.dst;pagoCampana(d.id)}}}}
   ligarComprobante(m,'#cgA','#cgM','#cgF',p.paciente_nombre);
@@ -2952,7 +2961,7 @@ function pagoCampana(id){
     c.innerHTML=`<div class="lect ${pr.length?'bad':'ok'}"><b>Cuadre del ojo ${h(p.ojo||'')}:</b> ${cs.map(x=>money(x.monto)+' '+({anticipo:'anticipo',abono:'abono',liquidacion:'liquidación'}[x.tipo]||'')).join(' + ')||'sin pagos previos'} + <b>${money(mo)}</b> este pago = <b>${money(su)}</b> de ${money(f.tot)}${!pr.length&&Math.abs(su-f.tot)<=0.5?' · ✓ queda <b>liquidado</b>':!pr.length?' · saldo '+money(f.tot-su):''}
       ${pr.map(x=>`<div style="margin-top:4px">⚠ ${x}</div>`).join('')}${pr.length?'<div class="muted" style="margin-top:4px">Pide aclaración a quien cobró. Si guardas así, se pedirá una explicación y quedará marcado "por aclarar".</div>':''}</div>`};
   m._onLect=l=>{if(l.tipo==='liquidacion'||(l.pago!=null&&f.pag>0&&Math.abs(f.pag+l.pago-f.tot)<=0.5))cTipo.value='liquidacion';else if(l.tipo==='anticipo'&&!f.pag)cTipo.value='anticipo';
-    if(l.pago!=null&&num(cMo.value)!==l.pago){cMo.value=l.pago;cMo.dispatchEvent(new Event('input'))}cuadre()};
+    if(l.pago!=null&&num(cMo.value)!==l.pago){cMo.value=l.pago;cMo.dispatchEvent(new Event('input'))}cuadre();m._sugerir&&m._sugerir(l)};
   cMo.addEventListener('input',cuadre);cTipo.addEventListener('change',cuadre);
   m.querySelector('#ok').onclick=async()=>{let t=m.querySelector('#cgT').value;const mo=num(m.querySelector('#cgM').value),file=m.querySelector('#cgA').files[0];
     if(mo<=0)return toast('Captura el monto',true);if(!file)return toast('El comprobante es obligatorio',true);
