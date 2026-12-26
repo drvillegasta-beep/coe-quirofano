@@ -357,7 +357,7 @@ tr.r-crit td{background:var(--rojo2)}tr.r-crit td:first-child{box-shadow:inset 4
    ============================================================ */
 const SUPA_URL='https://ckjkdenwqicdjvodflba.supabase.co';
 const SUPA_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNramtkZW53cWljZGp2b2RmbGJhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzM2MDIzMzgsImV4cCI6MjA4OTE3ODMzOH0.7pd1oAevIWY81e0DTSMBFtzSECfQNa_mOqstG_UEj-0';
-const VERSION='3.39';
+const VERSION='3.40';
 const PRECIO_CAMPANA=14900; // precio por ojo en campañas
 const TEMAS=[['grafito','Grafito y salvia'],['noche','Azul noche'],['pizarra','Pizarra y champaña'],['claro','Claro cálido']];
 const aplicarTema=t=>{try{document.documentElement.dataset.tema=t||safeLS('qx_tema')||cfg('tema','claro')}catch(e){}};
@@ -2579,7 +2579,7 @@ async function imprimirPapeleria(c,d,ks){
    ============================================================ */
 const campActiva=()=>(S.camps||[]).find(c=>c.activa&&(!c.sede_id||c.sede_id===S.sede));
 const diasCamp=c=>(c?.dias||[]).slice().sort((a,b)=>a.fecha<b.fecha?-1:1);
-function pagoCamp(p){const cs=(p.comprobantes||[]).filter(x=>!x.rechazado_por),pag=cs.reduce((a,x)=>a+num(x.monto),0),tot=num(p.monto_total);
+function pagoCamp(p){if(p.reprogramado_a)return {pag:0,tot:0,saldo:0,liq:false,repro:true,est:'Reprogramado',cls:''};const cs=(p.comprobantes||[]).filter(x=>!x.rechazado_por),pag=cs.reduce((a,x)=>a+num(x.monto),0),tot=num(p.monto_total);
   const liq=tot>0?pag>=tot-0.5:cs.some(x=>x.tipo==='liquidacion');
   return {pag,tot,saldo:Math.max(0,tot-pag),liq,est:liq?'Liquidado':pag>0?'Anticipo':'Sin pago',cls:liq?'p-verde':pag>0?'p-amar':''}}
 const lioCamp=p=>[p.lio_tipo,p.lio_modelo,p.lio_poder?fmtN(num(p.lio_poder))+' D':''].filter(Boolean).join(' ');
@@ -2715,7 +2715,7 @@ function enviarCampana(cid){
     if(!await pedirPIN('Enviar a campaña'))return;
     const rows=sel.map(([i,o])=>{const it=c.items[i],l=it.lio?.[o];return {campana_id:camp.id,cotizacion_id:c.id,item:i,paciente_nombre:c.paciente_nombre,telefono:c.telefono1||null,expediente:c.expediente||null,ojo:o,procedimiento:it.nombre,lio_tipo:l?normTipo(l.nombre)||String(l.nombre).replace(/^LIO /i,''):null,lio_poder:l&&l.poder!==''&&l.poder!=null?num(String(l.poder).replace(/[^\d.\-]/g,'')):null,lio_modelo:l&&l.poder!==''&&l.poder!=null?(cfg('lio_modelo_calculo','')||null):null,lio_constante:l&&l.poder!==''&&l.poder!=null?constDe(cfg('lio_modelo_calculo','')):null,monto_total:PRECIO_CAMPANA,dia,notas:m.querySelector('#cpN').value||null,comprobantes:[],creado_por:S.user.nombre}});
     try{await q(sb.from('qx_campana_pacientes').insert(rows),'Enviar a campaña');await logA('campana_alta','qx_cotizaciones',c.id,{campana:camp.nombre,ojos:rows.length});
-      m.remove();toast('Enviado a '+camp.nombre);await loadAll();document.querySelectorAll('.modal').forEach(x=>x.remove());render()}catch(e){}};
+      m.remove();toast('Enviado a '+camp.nombre);await loadAll();document.querySelectorAll('.modal').forEach(x=>x.remove());render();const gm=gemelosCamp().find(x=>x.dst.cotizacion_id===c.id&&x.dst.campana_id===camp.id);if(gm)setTimeout(()=>unificarGemelo(gm.dst.id),300)}catch(e){}};
 }
 /* Pacientes de campañas anteriores a los que les falta el otro ojo: se agregan a la campaña activa sin tocar su registro anterior */
 function segundoOjoCamp(){
@@ -2761,7 +2761,7 @@ function segundoOjoCamp(){
    ============================================================ */
 const cpKey=x=>normTxt(x.paciente_nombre).replace(/\(.*?\)/g,'').replace(/[^a-zñ ]/g,' ').replace(/\s+/g,' ').trim();
 function cpPersonas(rf){const camps=(S.camps||[]).slice().sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at)));const num_=id=>camps.findIndex(c=>c.id===id)+1;
-  const per={};(S.campPac||[]).forEach(p=>{const k=cpKey(p);const g=per[k]=per[k]||{k,nom:p.paciente_nombre,rows:[]};g.rows.push({p,...pagoCamp(p),cn:num_(p.campana_id),camp:camps.find(c=>c.id===p.campana_id)})});
+  const per={};(S.campPac||[]).filter(p=>!p.reprogramado_a).forEach(p=>{const k=cpKey(p);const g=per[k]=per[k]||{k,nom:p.paciente_nombre,rows:[]};g.rows.push({p,...pagoCamp(p),cn:num_(p.campana_id),camp:camps.find(c=>c.id===p.campana_id)})});
   return Object.values(per).map(g=>(rf&&(g.rows=g.rows.filter(rf)),g)).filter(g=>g.rows.length).map(g=>{g.rows.sort((a,b)=>a.cn-b.cn||String(a.p.ojo).localeCompare(String(b.p.ojo)));const r=g.rows;
     g.camps=[...new Set(r.map(x=>x.cn))];g.pag=r.reduce((a,x)=>a+x.pag,0);g.saldo=r.reduce((a,x)=>a+x.saldo,0);
     g.conPago=r.some(x=>x.pag>0);g.liq=r.some(x=>x.pag>0)&&r.filter(x=>x.pag>0).every(x=>x.liq);g.oper=r.filter(x=>x.p.operado).length;
@@ -2784,13 +2784,13 @@ function vControlCamp(){
   const dias=[...new Set((S.campPac||[]).map(p=>p.dia).filter(Boolean))].sort();
   const tile=(t,v,cn,k)=>{const on=fc===String(cn)&&f===k;return `<div class="kpi clic ${on?'on':''}" title="Ver la lista" onclick="ccIr(${cn},'${k}')"><div class="muted">${t}</div><div style="font-size:24px;font-weight:700">${v}</div></div>`};
   const chip=(t,v,cn,k,col)=>`<button class="btn sm ${fc===String(cn)&&f===k?'':'sec'}" style="flex:0 0 auto;${v&&col?'color:'+col:''}" onclick="ccIr(${cn},'${k}')">${t} <b>${v}</b></button>`;
-  const resC=camps.map((c,i)=>{const cn=i+1,rs=(S.campPac||[]).filter(p=>p.campana_id===c.id).map(p=>({p,...pagoCamp(p)}));const cp=rs.filter(x=>x.pag>0),cnt=k=>rs.filter(CC_GRP[k][1]).length;
+  const resC=camps.map((c,i)=>{const cn=i+1,nRep=(S.campPac||[]).filter(p=>p.campana_id===c.id&&p.reprogramado_a).length,rs=(S.campPac||[]).filter(p=>p.campana_id===c.id&&!p.reprogramado_a).map(p=>({p,...pagoCamp(p)}));const cp=rs.filter(x=>x.pag>0),cnt=k=>rs.filter(CC_GRP[k][1]).length;
     return `<div class="card" style="padding:10px 12px;flex:1;min-width:280px"><b>${cn}ª · ${h(c.nombre)}</b>${c.activa?' <span class="pill p-verde">activa</span>':''}<div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap">${tile('Ojos',rs.length,cn,'todos')}${tile('Con anticipo',cp.length,cn,'pago')}${tile('Liquidados',cnt('liq'),cn,'liq')}${tile('Operados',cnt('oper'),cn,'oper')}</div>
-     <div class="muted" style="margin-top:4px">Cobrado ${money(rs.reduce((a,x)=>a+x.pag,0))} · saldo de quienes dieron anticipo ${money(cp.reduce((a,x)=>a+x.saldo,0))}</div>
+     <div class="muted" style="margin-top:4px">Cobrado ${money(rs.reduce((a,x)=>a+x.pag,0))} · saldo de quienes dieron anticipo ${money(cp.reduce((a,x)=>a+x.saldo,0))}${nRep?` · ${nRep} ojo(s) reprogramados a otra campaña (sus pagos pasaron allá)`:''}</div>
      <div style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--linea)"><div class="muted" style="font-size:12px;margin-bottom:4px"><b>Conciliación anticipo ↔ programación</b> (ojos; no cuenta a quien no tiene anticipo ni fecha)</div>
       <div style="display:flex;flex-wrap:wrap;gap:6px">${chip('✓ Anticipo y programado',cnt('cok'),cn,'cok','#15803d')}${chip('Anticipo sin programar',cnt('csp'),cn,'csp','#b45309')}${chip('Programado sin anticipo',cnt('csa'),cn,'csa','#b42318')}</div></div></div>`}).join('');
   const gb=k=>{const n=base.filter(g=>inG(k,g)).length;return `<button class="btn sm ${f===k?'':'sec'}" onclick="S.sub.ccF='${k}';render()">${CC_GRP[k][0]} <span style="opacity:.7">${n}</span></button>`};
-  let html=`<div class="row" style="align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:6px"><button class="btn sec" style="flex:0 0 auto" onclick="S.sub.cpVista='';render()">← Volver a la campaña</button><h2 style="margin:0 0 0 8px;flex:3">Control de pagos y cirugías</h2>${puedeSubirPago()?`<button class="btn" style="flex:0 0 auto" onclick="pagosVolumen()">⬆ Captura de pagos en volumen</button>`:''}<button class="btn sec" style="flex:0 0 auto" onclick="exportControlCamp()">⬇ Exportar</button></div>
+  let html=`<div class="row" style="align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:6px"><button class="btn sec" style="flex:0 0 auto" onclick="S.sub.cpVista='';render()">← Volver a la campaña</button><h2 style="margin:0 0 0 8px;flex:3">Control de pagos y cirugías</h2>${(()=>{const n=gemelosCamp().length;return n&&(can.programar()||can.cotizar())?`<button class="btn" style="flex:0 0 auto;background:#b45309" onclick="unificarTodos()">⚠ Unificar ${n} ojo(s) repetidos entre campañas</button>`:''})()}${puedeSubirPago()?`<button class="btn" style="flex:0 0 auto" onclick="pagosVolumen()">⬆ Captura de pagos en volumen</button>`:''}<button class="btn sec" style="flex:0 0 auto" onclick="exportControlCamp()">⬇ Exportar</button></div>
    <div class="row" style="gap:10px;flex-wrap:wrap;margin-bottom:10px">${resC}</div>
    <div id="ccLista" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px">${['pago','liq','saldo','aclarar','porcomp','rech','oper','nooper','sinpago','todos'].map(gb).join('')}</div>
    <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;align-items:center"><span class="muted" style="font-size:12px">Conciliación:</span>${['cok','csp','csa'].map(gb).join('')}</div>
@@ -2820,7 +2820,7 @@ function pvFecha(v){if(v==null||v==='')return '';if(v instanceof Date&&!isNaN(v)
 function pvMapa(rows){const H=(rows[0]||[]).map(x=>normTxt(x).trim());const tests=[['metodo',/metodo|forma|medio/],['tipo',/^tipo|concepto/],['folio',/folio|ref|ticket|recibo|operaci|autoriz/],['fecha',/fecha/],['tel',/tel|cel|whats|movil/],['ojo',/^ojo/],['camp',/campa/],['nom',/paciente|nombre/],['monto',/monto|importe|cantidad|total|pago|abono/]];
   const m={};H.forEach((hh,i)=>{for(const [k,re] of tests){if(m[k]==null&&re.test(hh)){m[k]=i;break}}});return m}
 function pvFilas(){const camps=(S.camps||[]).slice().sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at)));
-  return (S.campPac||[]).map(p=>{const i=camps.findIndex(c=>c.id===p.campana_id);return {p,cn:i+1,activa:!!camps[i]?.activa,k:cpKey(p),tok:cpKey(p).split(' ').filter(t=>t.length>2),tels:telsCamp(p).map(t=>String(t).replace(/\D/g,'').slice(-10))}})}
+  return (S.campPac||[]).filter(p=>!p.reprogramado_a).map(p=>{const i=camps.findIndex(c=>c.id===p.campana_id);return {p,cn:i+1,activa:!!camps[i]?.activa,k:cpKey(p),tok:cpKey(p).split(' ').filter(t=>t.length>2),tels:telsCamp(p).map(t=>String(t).replace(/\D/g,'').slice(-10))}})}
 function pvCandidatos(F,l){const k=cpKey({paciente_nombre:l.nom}),tk=k.split(' ').filter(t=>t.length>2),tel=String(l.tel||'').replace(/\D/g,'').slice(-10);
   let c=k?F.filter(r=>r.k===k):[];if(!c.length&&tel.length===10)c=F.filter(r=>r.tels.includes(tel));
   if(!c.length&&tk.length>=2)c=F.filter(r=>{const com=tk.filter(t=>r.tok.includes(t)).length;return com>=2&&(com===tk.length||com===r.tok.length)});
@@ -2889,13 +2889,13 @@ function fichaCamp(g){const ed=can.programar()||can.cotizar();
    <div style="margin-bottom:8px"><b>Teléfonos:</b> ${g.tels.map(t=>`<a class="cptel" href="tel:${String(t).replace(/\D/g,'')}">📞 ${h(fmtTel(t))}</a> <a class="btn sm sec" target="_blank" href="https://wa.me/${waNum(t)}">WhatsApp</a>`).join(' ')||'<span class="muted">sin teléfono</span>'}</div>
    ${g.rows.map(x=>{const p=x.p,cs=p.comprobantes||[];
     return `<div class="card" style="padding:10px;margin:8px 0;background:var(--bg)"><div class="row" style="align-items:center;flex-wrap:wrap;gap:6px"><b style="flex:2">${x.cn}ª campaña · ${h(x.camp?.nombre||'')} · Ojo ${h(p.ojo||'')}</b>
-      ${ed?`<button class="btn sm ${p.operado?'':'sec'}" style="flex:0 0 auto" onclick="operadoCamp('${p.id}')">${p.operado?'✓ Operado':'Marcar operado'}</button><button class="btn sm sec" style="flex:0 0 auto" onclick="pagoCampana('${p.id}')">Subir comprobante</button><button class="btn sm sec" style="flex:0 0 auto" onclick="editCampPac('${p.id}')">Editar</button>`:''}</div>
+      ${ed?`<button class="btn sm ${p.operado?'':'sec'}" style="flex:0 0 auto" onclick="operadoCamp('${p.id}')">${p.operado?'✓ Operado':'Marcar operado'}</button>${gemeloDe(p)?`<button class="btn sm" style="flex:0 0 auto;background:#b45309" onclick="unificarGemelo('${p.id}')">⚠ Unificar con la otra campaña</button>`:''}<button class="btn sm sec" style="flex:0 0 auto" onclick="pagoCampana('${p.id}')">Subir comprobante</button><button class="btn sm sec" style="flex:0 0 auto" onclick="editCampPac('${p.id}')">Editar</button>`:''}</div>
      <div class="muted">${h(p.procedimiento||'')} · cirugía ${p.dia?fFecha(p.dia):'sin fecha'}${p.lio_poder!=null&&p.lio_poder!==''?' · LIO <b style="color:var(--ink)">'+h(lioTxtCamp(p))+'</b>':' · <span style="color:#b42318">sin poder de LIO</span>'}${p.expediente?' · exp. '+h(p.expediente):''}</div>
      <div class="muted">Total ${money(x.tot)} · pagado ${money(x.pag)} · ${x.liq?'<b style="color:#15803d">liquidado</b>':'saldo <b style="color:var(--ink)">'+money(x.saldo)+'</b>'}${p.operado?` · operado ${p.operado_at?fDT(p.operado_at):''} ${p.operado_por?'('+h(p.operado_por)+')':''}`:''}</div>
      ${CC_GRP.aclarar[1](x)?`<div style="color:#b42318;font-weight:600">⚠ Los pagos suman ${money(x.pag)} y el total es ${money(x.tot)}: pedir aclaración.</div>`:''}${p.material_extra?`<div class="muted">🧰 ${h(p.material_extra)}</div>`:''}${p.notas?`<div class="muted">📝 ${h(p.notas)}</div>`:''}
      <div style="margin-top:6px">${cs.map((c,i)=>{const e=c.validado_por?'ok':c.rechazado_por?'rech':'pend';return `<div style="display:flex;gap:8px;align-items:center;padding:6px 0;border-top:1px dashed var(--linea)">
        ${c.url?(/\.pdf($|\?)/i.test(c.url)?`<a class="pill p-azul" target="_blank" href="${h(c.url)}">📄 PDF</a>`:`<img class="thumb" src="${h(c.url)}" alt="Comprobante" onclick="window.open('${h(c.url)}')">`):'<span class="muted">sin archivo</span>'}
-       <div style="flex:1"><b>${money(c.monto)}</b> · ${h({anticipo:'Anticipo',abono:'Abono',liquidacion:'Liquidación'}[c.tipo]||c.tipo||'')} · ${h(c.metodo||'')}${c.folio?' · ref. '+h(c.folio):''}${c.fecha?' · '+fCorta(c.fecha):''}${c.origen?' <span class="pill">'+h(c.origen)+'</span>':''}${c.aclaracion?' <span class="pill p-rojo" title="'+h((c.aclaracion.problemas||[]).join(' · '))+'">⚠ por aclarar: '+h(c.aclaracion.motivo||'')+'</span>':''} ${e==='ok'?'<span class="pill p-verde">✓ comprobado</span>':e==='rech'?'<span class="pill p-rojo">no corresponde</span>':'<span class="pill p-amar">por revisar</span>'} ${lectPill(c.lectura)}
+       <div style="flex:1"><b>${money(c.monto)}</b> · ${h({anticipo:'Anticipo',abono:'Abono',liquidacion:'Liquidación'}[c.tipo]||c.tipo||'')} · ${h(c.metodo||'')}${c.folio?' · ref. '+h(c.folio):''}${c.fecha?' · '+fCorta(c.fecha):''}${c.origen?' <span class="pill">'+h(c.origen)+'</span>':''}${c.de_campana?' <span class="pill">de la '+h(c.de_campana)+' campaña</span>':''}${c.aclaracion?' <span class="pill p-rojo" title="'+h((c.aclaracion.problemas||[]).join(' · '))+'">⚠ por aclarar: '+h(c.aclaracion.motivo||'')+'</span>':''} ${e==='ok'?'<span class="pill p-verde">✓ comprobado</span>':e==='rech'?'<span class="pill p-rojo">no corresponde</span>':'<span class="pill p-amar">por revisar</span>'} ${lectPill(c.lectura)}
         <div class="muted" style="font-size:12px">subió ${h(c.por||'')} ${c.at?fDT(c.at):''}${e==='rech'?' · '+h(c.rechazado_por)+': '+h(c.rechazo_motivo||''):''}${e==='ok'?' · comprobó '+h(c.validado_por):''}</div></div>
        ${can.validar()&&e!=='ok'?`<button class="btn sm" onclick="comprobarPago('${p.id}:${i}')">✓</button>`:''}${can.validar()&&e==='pend'?`<button class="btn sm sec" onclick="rechazarPago('${p.id}:${i}')">No corresponde</button>`:''}</div>`}).join('')||'<div class="muted">Sin comprobantes.</div>'}</div></div>`}).join('')}</div>`}
 async function operadoCamp(id){const p=S.campPac.find(x=>x.id===id);if(!p)return;const nuevo=!p.operado;
@@ -2906,6 +2906,29 @@ function exportControlCamp(){const camps=(S.camps||[]).slice().sort((a,b)=>Strin
   const rows=[['Paciente','Teléfonos','Campaña','Ojo','Fecha cirugía','LIO','Total','Pagado','Saldo','Liquidado','Operado','Conciliación','Comprobantes','Por revisar','No corresponden']];
   cpPersonas().forEach(g=>g.rows.forEach(x=>{const cs=x.p.comprobantes||[];rows.push([g.nom,g.tels.map(fmtTel).join(' / '),x.cn+'ª '+(x.camp?.nombre||''),x.p.ojo||'',x.p.dia||'',lioTxtCamp(x.p),x.tot,x.pag,x.saldo,x.liq?'Sí':'No',x.p.operado?'Sí':'No',x.pag>0&&x.p.dia?'Anticipo y programado':x.pag>0?'Anticipo sin programar':x.p.dia?'Programado sin anticipo':'—',cs.length,cs.filter(c=>!c.rechazado_por&&!c.validado_por).length,cs.filter(c=>c.rechazado_por).length])}));
   const csv=rows.map(r=>r.map(v=>`"${String(v??'').replace(/"/g,'""')}"`).join(',')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'}));a.download='control-campanas.csv';a.click()}
+/* mismo paciente y mismo ojo en dos campañas = la misma cirugía reprogramada */
+const cnCamp=id=>{const cs=(S.camps||[]).slice().sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at)));return cs.findIndex(c=>c.id===id)+1};
+function gemelosCamp(){const by={},out=[];(S.campPac||[]).filter(p=>!p.reprogramado_a&&p.ojo).forEach(p=>{const k=cpKey(p)+'|'+p.ojo;(by[k]=by[k]||[]).push(p)});
+  Object.values(by).forEach(g=>{if(g.length<2)return;g.sort((a,b)=>cnCamp(a.campana_id)-cnCamp(b.campana_id)||String(a.created_at).localeCompare(String(b.created_at)));const dst=g[g.length-1];g.slice(0,-1).forEach(src=>{if(!src.operado&&src.campana_id!==dst.campana_id)out.push({src,dst})})});return out}
+function gemeloDe(p){return gemelosCamp().find(x=>x.dst.id===p.id||x.src.id===p.id)}
+async function unificarOjo(src,dst,silencioso){const fo=x=>String(x||'').toUpperCase().replace(/[^A-Z0-9]/g,'');const nS=cnCamp(src.campana_id),nD=cnCamp(dst.campana_id);
+  const dcs=dst.comprobantes||[],tenia=dcs.some(c=>!c.rechazado_por),now=new Date().toISOString();
+  const mov=(src.comprobantes||[]).filter(c=>!dcs.some(d=>(c.url&&d.url===c.url)||(fo(c.folio)&&fo(d.folio)===fo(c.folio)&&Math.abs(num(d.monto)-num(c.monto))<0.5)))
+    .map(c=>({...c,de_campana:nS+'ª',...(tenia&&!c.rechazado_por&&!c.aclaracion?{aclaracion:{problemas:[`Pago traído de la ${nS}ª campaña con folio distinto al que ya tenía en la ${nD}ª: verificar si es otro pago o el mismo anticipo subido dos veces`],motivo:'Revisar',por:'Sistema',at:now}}:{})}));
+  const updD={comprobantes:[...dcs,...mov],notas:[dst.notas,`Reprogramado de la ${nS}ª campaña`].filter(Boolean).join(' · '),updated_at:now};
+  ['lio_poder','lio_modelo','lio_constante','lio_tipo','material_extra','expediente','telefono'].forEach(k=>{if((dst[k]==null||dst[k]==='')&&src[k]!=null&&src[k]!=='')updD[k]=src[k]});
+  const updS={comprobantes:[],reprogramado_a:dst.id,notas:[src.notas,`Reprogramado a la ${nD}ª campaña`].filter(Boolean).join(' · '),updated_at:now};
+  await q(sb.from('qx_campana_pacientes').update(updD).eq('id',dst.id),'Unificar ojo');await q(sb.from('qx_campana_pacientes').update(updS).eq('id',src.id),'Unificar ojo');
+  Object.assign(dst,updD);Object.assign(src,updS);
+  await logA('campana_unificar_reprogramado','qx_campana_pacientes',dst.id,{paciente:dst.paciente_nombre,ojo:dst.ojo,de:src.id,comprobantes_origen:src.comprobantes_prev||null,pasados:mov.length,duplicados_omitidos:(src.comprobantes_prev||[]).length-mov.length});
+  if(!silencioso)toast('Unificado: pagos pasados a la '+nD+'ª campaña');return mov.length}
+async function unificarGemelo(id){const g=gemeloDe(S.campPac.find(x=>x.id===id)||{});if(!g)return;const {src,dst}=g,fs=pagoCamp(src);
+  if(!await confirmar(`<b>${h(dst.paciente_nombre)} · ojo ${h(dst.ojo)}</b> está en la ${cnCamp(src.campana_id)}ª campaña${src.dia?' ('+fCorta(src.dia)+')':''} con ${money(fs.pag)} pagado y también en la ${cnCamp(dst.campana_id)}ª${dst.dia?' ('+fCorta(dst.dia)+')':''}. ¿Es la misma cirugía reprogramada? Los pagos pasarán al registro de la ${cnCamp(dst.campana_id)}ª (sin duplicar los que tengan el mismo folio) y el de la ${cnCamp(src.campana_id)}ª quedará como reprogramado.`,'Unificar ojo reprogramado','Sí, unificar'))return false;
+  try{src.comprobantes_prev=src.comprobantes;await unificarOjo(src,dst);await loadAll();render();return true}catch(e){return false}}
+async function unificarTodos(){const G=gemelosCamp();if(!G.length)return toast('No hay ojos repetidos entre campañas');
+  if(!await confirmar(`Hay <b>${G.length}</b> ojo(s) registrados en dos campañas (misma persona y mismo ojo, sin operar en la primera):<br>${G.map(x=>h(x.dst.paciente_nombre)+' · '+h(x.dst.ojo)).join('<br>')}<br><br>Se unificarán en el registro de la campaña más reciente con todos sus pagos.`,'Unificar reprogramados','Unificar todos'))return;
+  if(!await pedirPIN('Unificar '+G.length+' ojos reprogramados'))return;let n=0;for(const {src,dst} of G){try{src.comprobantes_prev=src.comprobantes;await unificarOjo(src,dst,true);n++}catch(e){}}
+  toast(n+' ojo(s) unificados');await loadAll();render()}
 function pagoCampana(id){
   const p=S.campPac.find(x=>x.id===id),f=pagoCamp(p);
   const m=modal(`${mhead('Pago · '+h(p.paciente_nombre)+' '+h(p.ojo||''))}<div class="muted">Total ${money(f.tot)} · pagado ${money(f.pag)} · saldo <b>${money(f.saldo)}</b></div>
@@ -2914,6 +2937,8 @@ function pagoCampana(id){
   <label>Comprobante (obligatorio · se lee solo)</label><input type="file" id="cgA" accept="image/*,application/pdf" capture="environment">
   <div class="acts"><button class="btn" id="ok">Guardar con PIN</button></div>`,'sm');
   m.querySelector('.acts').insertAdjacentHTML('beforebegin','<div id="cgC" style="margin:8px 0"></div>');
+  {const gm=gemeloDe(p);if(gm){const o=gm.src.id===p.id?gm.dst:gm.src,fo=pagoCamp(o);m.querySelector('.muted').insertAdjacentHTML('afterend',`<div class="lect bad" style="margin:8px 0">⚠ Este ojo también está en la <b>${cnCamp(o.campana_id)}ª campaña</b>${o.dia?' ('+fCorta(o.dia)+')':''} con <b>${money(fo.pag)}</b> pagado${(o.comprobantes||[]).length?': '+(o.comprobantes||[]).filter(c=>!c.rechazado_por).map(c=>money(c.monto)+' '+(c.tipo||'')+(c.folio?' ref. '+h(c.folio):'')).join(', '):''}. Si es la misma cirugía reprogramada, unifícalo primero para que el anticipo cuente aquí.<div style="margin-top:6px"><button type="button" class="btn sm" id="cgUni">Unificar y seguir</button></div></div>`);
+    m.querySelector('#cgUni').onclick=async()=>{if(await unificarGemelo(p.id)){m.remove();const d=gm.dst;pagoCampana(d.id)}}}}
   ligarComprobante(m,'#cgA','#cgM','#cgF',p.paciente_nombre);
   const cTipo=m.querySelector('#cgT'),cMo=m.querySelector('#cgM');
   const probs=()=>{const mo=num(cMo.value),t=cTipo.value,su=f.pag+mo,l=m._lect||{},out=[];if(!(mo>0))return out;
