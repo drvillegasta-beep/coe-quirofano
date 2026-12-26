@@ -357,7 +357,7 @@ tr.r-crit td{background:var(--rojo2)}tr.r-crit td:first-child{box-shadow:inset 4
    ============================================================ */
 const SUPA_URL='https://ckjkdenwqicdjvodflba.supabase.co';
 const SUPA_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNramtkZW53cWljZGp2b2RmbGJhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzM2MDIzMzgsImV4cCI6MjA4OTE3ODMzOH0.7pd1oAevIWY81e0DTSMBFtzSECfQNa_mOqstG_UEj-0';
-const VERSION='3.38';
+const VERSION='3.39';
 const PRECIO_CAMPANA=14900; // precio por ojo en campañas
 const TEMAS=[['grafito','Grafito y salvia'],['noche','Azul noche'],['pizarra','Pizarra y champaña'],['claro','Claro cálido']];
 const aplicarTema=t=>{try{document.documentElement.dataset.tema=t||safeLS('qx_tema')||cfg('tema','claro')}catch(e){}};
@@ -2580,7 +2580,7 @@ async function imprimirPapeleria(c,d,ks){
 const campActiva=()=>(S.camps||[]).find(c=>c.activa&&(!c.sede_id||c.sede_id===S.sede));
 const diasCamp=c=>(c?.dias||[]).slice().sort((a,b)=>a.fecha<b.fecha?-1:1);
 function pagoCamp(p){const cs=(p.comprobantes||[]).filter(x=>!x.rechazado_por),pag=cs.reduce((a,x)=>a+num(x.monto),0),tot=num(p.monto_total);
-  const liq=cs.some(x=>x.tipo==='liquidacion')||(tot>0&&pag>=tot-0.5);
+  const liq=tot>0?pag>=tot-0.5:cs.some(x=>x.tipo==='liquidacion');
   return {pag,tot,saldo:Math.max(0,tot-pag),liq,est:liq?'Liquidado':pag>0?'Anticipo':'Sin pago',cls:liq?'p-verde':pag>0?'p-amar':''}}
 const lioCamp=p=>[p.lio_tipo,p.lio_modelo,p.lio_poder?fmtN(num(p.lio_poder))+' D':''].filter(Boolean).join(' ');
 const lioConsts=()=>{try{return JSON.parse(cfg('lio_constantes','{}'))||{}}catch(e){return {}}};
@@ -2768,6 +2768,7 @@ function cpPersonas(rf){const camps=(S.camps||[]).slice().sort((a,b)=>String(a.c
     g.rech=r.reduce((a,x)=>a+(x.p.comprobantes||[]).filter(c=>c.rechazado_por).length,0);g.porComp=r.reduce((a,x)=>a+(x.p.comprobantes||[]).filter(c=>!c.rechazado_por&&!c.validado_por).length,0);
     g.ncomp=r.reduce((a,x)=>a+(x.p.comprobantes||[]).length,0);g.tels=[...new Set(r.flatMap(x=>telsCamp(x.p)))];return g}).sort((a,b)=>a.nom.localeCompare(b.nom))}
 const CC_GRP={pago:['Con anticipo',x=>x.pag>0],liq:['Liquidados',x=>x.liq],saldo:['Con saldo pendiente',x=>x.pag>0&&!x.liq],porcomp:['Comprobantes por revisar',x=>(x.p.comprobantes||[]).some(c=>!c.rechazado_por&&!c.validado_por)],rech:['No corresponden',x=>(x.p.comprobantes||[]).some(c=>c.rechazado_por)],oper:['Operados',x=>x.p.operado],nooper:['Con anticipo y no operados',x=>x.pag>0&&!x.p.operado],sinpago:['Sin pago',x=>!(x.pag>0),g=>!g.conPago],todos:['Todos',()=>true],
+  aclarar:['⚠ No suman el total / por aclarar',x=>{const cs=(x.p.comprobantes||[]).filter(c=>!c.rechazado_por);return x.pag>x.tot+0.5||(cs.some(c=>c.tipo==='liquidacion')&&Math.abs(x.pag-x.tot)>0.5)||cs.some(c=>c.aclaracion)}],
   cok:['✓ Anticipo y programado',x=>x.pag>0&&!!x.p.dia],csp:['⚠ Anticipo sin programar',x=>x.pag>0&&!x.p.dia],csa:['⚠ Programado sin anticipo',x=>!(x.pag>0)&&!!x.p.dia]};
 function ccIr(cn,f){Object.assign(S.sub,{ccC:String(cn),ccF:f,ccD:'',ccO:'',ccQ:'',ccOpen:''});render();setTimeout(()=>{const e=document.getElementById('ccLista');if(e)e.scrollIntoView({behavior:'smooth',block:'start'})},60)}
 function vControlCamp(){
@@ -2791,7 +2792,7 @@ function vControlCamp(){
   const gb=k=>{const n=base.filter(g=>inG(k,g)).length;return `<button class="btn sm ${f===k?'':'sec'}" onclick="S.sub.ccF='${k}';render()">${CC_GRP[k][0]} <span style="opacity:.7">${n}</span></button>`};
   let html=`<div class="row" style="align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:6px"><button class="btn sec" style="flex:0 0 auto" onclick="S.sub.cpVista='';render()">← Volver a la campaña</button><h2 style="margin:0 0 0 8px;flex:3">Control de pagos y cirugías</h2>${puedeSubirPago()?`<button class="btn" style="flex:0 0 auto" onclick="pagosVolumen()">⬆ Captura de pagos en volumen</button>`:''}<button class="btn sec" style="flex:0 0 auto" onclick="exportControlCamp()">⬇ Exportar</button></div>
    <div class="row" style="gap:10px;flex-wrap:wrap;margin-bottom:10px">${resC}</div>
-   <div id="ccLista" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px">${['pago','liq','saldo','porcomp','rech','oper','nooper','sinpago','todos'].map(gb).join('')}</div>
+   <div id="ccLista" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px">${['pago','liq','saldo','aclarar','porcomp','rech','oper','nooper','sinpago','todos'].map(gb).join('')}</div>
    <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;align-items:center"><span class="muted" style="font-size:12px">Conciliación:</span>${['cok','csp','csa'].map(gb).join('')}</div>
    <div class="row" style="gap:8px;margin-bottom:10px;flex-wrap:wrap"><input id="ccQ" placeholder="Buscar por nombre o teléfono" value="${h(S.sub.ccQ||'')}" style="flex:2;min-width:200px" oninput="S.sub.ccQ=this.value;clearTimeout(window._ccq);window._ccq=setTimeout(()=>{render();const i=$('#ccQ');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}},350)">
     <select aria-label="Campaña" onchange="S.sub.ccC=this.value;render()" style="flex:1;min-width:150px"><option value="todas">Todas las campañas</option>${camps.map((c,i)=>`<option value="${i+1}" ${fc==String(i+1)?'selected':''}>Ingresó a la ${i+1}ª</option>`).join('')}<option value="ambas" ${fc==='ambas'?'selected':''}>En las dos campañas</option></select>
@@ -2891,10 +2892,10 @@ function fichaCamp(g){const ed=can.programar()||can.cotizar();
       ${ed?`<button class="btn sm ${p.operado?'':'sec'}" style="flex:0 0 auto" onclick="operadoCamp('${p.id}')">${p.operado?'✓ Operado':'Marcar operado'}</button><button class="btn sm sec" style="flex:0 0 auto" onclick="pagoCampana('${p.id}')">Subir comprobante</button><button class="btn sm sec" style="flex:0 0 auto" onclick="editCampPac('${p.id}')">Editar</button>`:''}</div>
      <div class="muted">${h(p.procedimiento||'')} · cirugía ${p.dia?fFecha(p.dia):'sin fecha'}${p.lio_poder!=null&&p.lio_poder!==''?' · LIO <b style="color:var(--ink)">'+h(lioTxtCamp(p))+'</b>':' · <span style="color:#b42318">sin poder de LIO</span>'}${p.expediente?' · exp. '+h(p.expediente):''}</div>
      <div class="muted">Total ${money(x.tot)} · pagado ${money(x.pag)} · ${x.liq?'<b style="color:#15803d">liquidado</b>':'saldo <b style="color:var(--ink)">'+money(x.saldo)+'</b>'}${p.operado?` · operado ${p.operado_at?fDT(p.operado_at):''} ${p.operado_por?'('+h(p.operado_por)+')':''}`:''}</div>
-     ${p.material_extra?`<div class="muted">🧰 ${h(p.material_extra)}</div>`:''}${p.notas?`<div class="muted">📝 ${h(p.notas)}</div>`:''}
+     ${CC_GRP.aclarar[1](x)?`<div style="color:#b42318;font-weight:600">⚠ Los pagos suman ${money(x.pag)} y el total es ${money(x.tot)}: pedir aclaración.</div>`:''}${p.material_extra?`<div class="muted">🧰 ${h(p.material_extra)}</div>`:''}${p.notas?`<div class="muted">📝 ${h(p.notas)}</div>`:''}
      <div style="margin-top:6px">${cs.map((c,i)=>{const e=c.validado_por?'ok':c.rechazado_por?'rech':'pend';return `<div style="display:flex;gap:8px;align-items:center;padding:6px 0;border-top:1px dashed var(--linea)">
        ${c.url?(/\.pdf($|\?)/i.test(c.url)?`<a class="pill p-azul" target="_blank" href="${h(c.url)}">📄 PDF</a>`:`<img class="thumb" src="${h(c.url)}" alt="Comprobante" onclick="window.open('${h(c.url)}')">`):'<span class="muted">sin archivo</span>'}
-       <div style="flex:1"><b>${money(c.monto)}</b> · ${h({anticipo:'Anticipo',abono:'Abono',liquidacion:'Liquidación'}[c.tipo]||c.tipo||'')} · ${h(c.metodo||'')}${c.folio?' · ref. '+h(c.folio):''}${c.fecha?' · '+fCorta(c.fecha):''}${c.origen?' <span class="pill">'+h(c.origen)+'</span>':''} ${e==='ok'?'<span class="pill p-verde">✓ comprobado</span>':e==='rech'?'<span class="pill p-rojo">no corresponde</span>':'<span class="pill p-amar">por revisar</span>'} ${lectPill(c.lectura)}
+       <div style="flex:1"><b>${money(c.monto)}</b> · ${h({anticipo:'Anticipo',abono:'Abono',liquidacion:'Liquidación'}[c.tipo]||c.tipo||'')} · ${h(c.metodo||'')}${c.folio?' · ref. '+h(c.folio):''}${c.fecha?' · '+fCorta(c.fecha):''}${c.origen?' <span class="pill">'+h(c.origen)+'</span>':''}${c.aclaracion?' <span class="pill p-rojo" title="'+h((c.aclaracion.problemas||[]).join(' · '))+'">⚠ por aclarar: '+h(c.aclaracion.motivo||'')+'</span>':''} ${e==='ok'?'<span class="pill p-verde">✓ comprobado</span>':e==='rech'?'<span class="pill p-rojo">no corresponde</span>':'<span class="pill p-amar">por revisar</span>'} ${lectPill(c.lectura)}
         <div class="muted" style="font-size:12px">subió ${h(c.por||'')} ${c.at?fDT(c.at):''}${e==='rech'?' · '+h(c.rechazado_por)+': '+h(c.rechazo_motivo||''):''}${e==='ok'?' · comprobó '+h(c.validado_por):''}</div></div>
        ${can.validar()&&e!=='ok'?`<button class="btn sm" onclick="comprobarPago('${p.id}:${i}')">✓</button>`:''}${can.validar()&&e==='pend'?`<button class="btn sm sec" onclick="rechazarPago('${p.id}:${i}')">No corresponde</button>`:''}</div>`}).join('')||'<div class="muted">Sin comprobantes.</div>'}</div></div>`}).join('')}</div>`}
 async function operadoCamp(id){const p=S.campPac.find(x=>x.id===id);if(!p)return;const nuevo=!p.operado;
@@ -2908,18 +2909,36 @@ function exportControlCamp(){const camps=(S.camps||[]).slice().sort((a,b)=>Strin
 function pagoCampana(id){
   const p=S.campPac.find(x=>x.id===id),f=pagoCamp(p);
   const m=modal(`${mhead('Pago · '+h(p.paciente_nombre)+' '+h(p.ojo||''))}<div class="muted">Total ${money(f.tot)} · pagado ${money(f.pag)} · saldo <b>${money(f.saldo)}</b></div>
-  <div class="grid2"><div><label>Tipo</label><select id="cgT"><option value="anticipo" ${f.pag?'':'selected'}>Anticipo</option><option value="abono" ${f.pag?'selected':''}>Abono</option><option value="liquidacion">Liquidación (salda la cuenta)</option></select></div><div><label>Monto</label><input id="cgM" type="number" inputmode="decimal" value=""></div>
+  <div class="grid2"><div><label>Tipo</label><select id="cgT"><option value="anticipo" ${f.pag?'':'selected'}>Anticipo</option><option value="abono" ${f.pag?'selected':''}>Abono</option><option value="liquidacion">Liquidación (salda la cuenta)</option></select></div><div><label>Monto de ESTE pago</label><input id="cgM" type="number" inputmode="decimal" value=""></div>
   <div><label>Método</label><select id="cgMe">${['Efectivo','Tarjeta','Transferencia','Depósito'].map(o=>`<option>${o}</option>`).join('')}</select></div><div><label>Folio / referencia</label><input id="cgF"></div></div>
   <label>Comprobante (obligatorio · se lee solo)</label><input type="file" id="cgA" accept="image/*,application/pdf" capture="environment">
   <div class="acts"><button class="btn" id="ok">Guardar con PIN</button></div>`,'sm');
+  m.querySelector('.acts').insertAdjacentHTML('beforebegin','<div id="cgC" style="margin:8px 0"></div>');
   ligarComprobante(m,'#cgA','#cgM','#cgF',p.paciente_nombre);
-  m.querySelector('#ok').onclick=async()=>{const t=m.querySelector('#cgT').value,mo=num(m.querySelector('#cgM').value),file=m.querySelector('#cgA').files[0];
+  const cTipo=m.querySelector('#cgT'),cMo=m.querySelector('#cgM');
+  const probs=()=>{const mo=num(cMo.value),t=cTipo.value,su=f.pag+mo,l=m._lect||{},out=[];if(!(mo>0))return out;
+    if(f.pag>0&&f.tot&&Math.abs(mo-f.tot)<0.5)out.push(`Capturaste ${money(mo)}, que es el total de la cirugía, pero ya tiene ${money(f.pag)} de anticipo. El pago de este comprobante debería ser el saldo de ${money(f.saldo)}.`);
+    else if(t==='liquidacion'&&f.tot&&Math.abs(su-f.tot)>0.5)out.push(`Anticipo(s) registrados ${money(f.pag)} + este pago ${money(mo)} = ${money(su)}: <b>no suma ${money(f.tot)}</b>.`);
+    if(l.acum!=null&&Math.abs(l.acum-su)>0.5)out.push(`La nota dice "Total pagado ${money(l.acum)}", pero en el sistema quedaría pagado ${money(su)}. Puede faltar registrar un anticipo o haber un error.`);
+    if(l.total!=null&&f.tot&&Math.abs(l.total-f.tot)>0.5&&Math.abs(l.total-mo)>0.5)out.push(`El total de la nota (${money(l.total)}) no coincide con el total de campaña (${money(f.tot)}).`);
+    return out};
+  const cuadre=()=>{const mo=num(cMo.value),su=f.pag+mo,pr=probs(),c=m.querySelector('#cgC');if(!c)return;if(!(mo>0)){c.innerHTML='';return}
+    const cs=(p.comprobantes||[]).filter(x=>!x.rechazado_por);
+    c.innerHTML=`<div class="lect ${pr.length?'bad':'ok'}"><b>Cuadre del ojo ${h(p.ojo||'')}:</b> ${cs.map(x=>money(x.monto)+' '+({anticipo:'anticipo',abono:'abono',liquidacion:'liquidación'}[x.tipo]||'')).join(' + ')||'sin pagos previos'} + <b>${money(mo)}</b> este pago = <b>${money(su)}</b> de ${money(f.tot)}${!pr.length&&Math.abs(su-f.tot)<=0.5?' · ✓ queda <b>liquidado</b>':!pr.length?' · saldo '+money(f.tot-su):''}
+      ${pr.map(x=>`<div style="margin-top:4px">⚠ ${x}</div>`).join('')}${pr.length?'<div class="muted" style="margin-top:4px">Pide aclaración a quien cobró. Si guardas así, se pedirá una explicación y quedará marcado "por aclarar".</div>':''}</div>`};
+  m._onLect=l=>{if(l.tipo==='liquidacion'||(l.pago!=null&&f.pag>0&&Math.abs(f.pag+l.pago-f.tot)<=0.5))cTipo.value='liquidacion';else if(l.tipo==='anticipo'&&!f.pag)cTipo.value='anticipo';
+    if(l.pago!=null&&num(cMo.value)!==l.pago){cMo.value=l.pago;cMo.dispatchEvent(new Event('input'))}cuadre()};
+  cMo.addEventListener('input',cuadre);cTipo.addEventListener('change',cuadre);
+  m.querySelector('#ok').onclick=async()=>{let t=m.querySelector('#cgT').value;const mo=num(m.querySelector('#cgM').value),file=m.querySelector('#cgA').files[0];
     if(mo<=0)return toast('Captura el monto',true);if(!file)return toast('El comprobante es obligatorio',true);
-    if(f.tot&&f.pag+mo>f.tot+0.5)return toast(`Excede el total por ${money(f.pag+mo-f.tot)}. El saldo es ${money(f.saldo)}.`,true);
+    if(f.tot&&f.pag+mo>f.tot+0.5)return toast(f.pag>0?`Ya tiene ${money(f.pag)} pagado; ${money(mo)} excede el total por ${money(f.pag+mo-f.tot)}. Captura solo el pago de este comprobante (saldo ${money(f.saldo)}).`:`Excede el total por ${money(f.pag+mo-f.tot)}. El saldo es ${money(f.saldo)}.`,true);
     const lectura=await confirmarLectura(m._lect,mo);if(!lectura)return;
-    if(t==='liquidacion'&&f.tot&&f.pag+mo<f.tot-0.5&&!await confirmar(`Quedan ${money(f.tot-f.pag-mo)} pendientes. ¿Registrarlo como liquidación de todos modos?`))return;
+    if(t!=='liquidacion'&&f.tot&&Math.abs(f.pag+mo-f.tot)<=0.5)t='liquidacion';
+    let aclaracion=null;const pr=probs();
+    if(pr.length){const mot=await pedirTexto('Requiere aclaración',pr.map(x=>x.replace(/<[^>]+>/g,'')).join(' · ')+' — Explica qué pasó (descuento autorizado, falta un comprobante, error de captura…)');if(!mot)return;
+      aclaracion={problemas:pr.map(x=>x.replace(/<[^>]+>/g,'')),motivo:mot,por:S.user.nombre,at:new Date().toISOString()}}
     if(!await pedirPIN('Pago de campaña '+money(mo)))return;m.querySelector('#ok').disabled=true;
-    try{const url=await subirArchivo(file,'campana');const cs=[...(p.comprobantes||[]),{tipo:t,monto:mo,metodo:m.querySelector('#cgMe').value,folio:m.querySelector('#cgF').value||null,url,lectura,por:S.user.nombre,at:new Date().toISOString()}];
+    try{const url=await subirArchivo(file,'campana');const cs=[...(p.comprobantes||[]),{tipo:t,monto:mo,metodo:m.querySelector('#cgMe').value,folio:m.querySelector('#cgF').value||null,url,lectura,aclaracion,por:S.user.nombre,at:new Date().toISOString()}];
       await q(sb.from('qx_campana_pacientes').update({comprobantes:cs,updated_at:new Date().toISOString()}).eq('id',id));await logA('campana_pago','qx_campana_pacientes',id,{tipo:t,monto:mo});m.remove();toast('Pago registrado');await loadAll();render()}catch(e){m.querySelector('#ok').disabled=false}};
 }
 /* ============================================================
@@ -3073,9 +3092,17 @@ function analizarTexto(t){
     let sc=0;if(m[1])sc+=3;if(/[.,]\d{2}$/.test(m[2]))sc+=1;if(clave.test(ant))sc+=3;if(/total|importe|monto/i.test(ant))sc+=1;
     const e=cand.find(x=>Math.abs(x.v-v)<0.005);if(e)e.sc=Math.max(e.sc,sc)+1;else cand.push({v,sc})}
   cand.sort((a,b)=>b.sc-a.sc||b.v-a.v);
-  const fo=txt.match(/(folio|referencia|ref\.?|rastreo|autorizaci[oó]n|operaci[oó]n|transacci[oó]n)(?:[ \t]*(?:de[ \t]*)?(?:pago|venta|no\.?|n[uú]m\.?|de rastreo|clave))?[ \t]*[:#]*[ \t]*([A-Z0-9\-]*\d[A-Z0-9\-]{2,})/i);
+  const pn=x=>{let s=String(x).replace(/\s/g,'');if(/^\d{1,3}(\.\d{3})+,\d{2}$/.test(s))s=s.replace(/\./g,'').replace(',','.');else s=s.replace(/,(?=\d{3}(\D|$))/g,'').replace(',','.');return parseFloat(s)};
+  let pago=null,total=null,acum=null;
+  txt.split(/\n/).forEach(L=>{const l=normTxt(L).trim(),mm=L.match(/\$?\s*(\d{1,3}(?:[,\s]\d{3})+(?:\.\d{1,2})?|\d+[.,]\d{2})(?!\d)/);if(!mm)return;const v=pn(mm[1]);if(!(v>=50&&v<=2e6))return;
+    if(/total\s*pagado|pagado\s*total|acumulado|total\s*abonado/.test(l)){if(acum==null)acum=v}
+    else if(/^\W*(su\s+|este\s+)?(pago|abono|importe\s+pagado)\b(?!\s*total)/.test(l)){if(pago==null)pago=v}
+    else if(/^\W*total\b/.test(l)){if(total==null)total=v}});
+  const nt=normTxt(txt),tipo=/pago\s*total|liquidaci|\bliquida\b|finiquito/.test(nt)?'liquidacion':/anticipo/.test(nt)?'anticipo':/abono|pago\s*parcial/.test(nt)?'abono':null;
+  let montos=cand.map(x=>x.v);if(pago!=null)montos=[pago,...montos.filter(v=>Math.abs(v-pago)>0.005)];
+  const fo=txt.match(/(folio|nota|referencia|ref\.?|rastreo|autorizaci[oó]n|operaci[oó]n|transacci[oó]n)(?:[ \t]*(?:de[ \t]*)?(?:pago|venta|no\.?|n[uú]m\.?|de rastreo|clave))?[ \t]*[:#]*[ \t]*([A-Z0-9\-]*\d[A-Z0-9\-]{2,})/i);
   const fecha=leerFecha(txt);
-  return {montos:cand.slice(0,5).map(x=>x.v),folio:fo?fo[2]:null,fecha}
+  return {montos:montos.slice(0,5),folio:fo?fo[2]:null,fecha,pago,total,acum,tipo}
 }
 async function leerComprobante(file){
   const w=await ocrWorker(),img=await imagenComprobante(file);
@@ -3109,7 +3136,8 @@ function ligarComprobante(box,fileSel,montoSel,folioSel,pac){
     box._lect={leyendo:true};pinta();
     try{const l=await leerComprobante(f);if(fi.files[0]!==f)return;l.nombre_ok=nombreEnTexto(l.texto,box._pac);l.folio_dup=folioUsado(l.folio);box._lect=l;
       if(!num(mi.value)&&l.montos.length){mi.value=l.montos[0];mi.dispatchEvent(new Event('input'))}
-      if(folioSel&&l.folio){const fo=box.querySelector(folioSel);if(fo&&!fo.value)fo.value=l.folio}}
+      if(folioSel&&l.folio){const fo=box.querySelector(folioSel);if(fo&&!fo.value)fo.value=l.folio}
+      if(box._onLect)box._onLect(l)}
     catch(e){box._lect={error:e.message||'sin conexión'}}pinta()});
   mi.addEventListener('input',pinta);
 }
