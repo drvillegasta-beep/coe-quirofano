@@ -357,7 +357,7 @@ tr.r-crit td{background:var(--rojo2)}tr.r-crit td:first-child{box-shadow:inset 4
    ============================================================ */
 const SUPA_URL='https://ckjkdenwqicdjvodflba.supabase.co';
 const SUPA_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNramtkZW53cWljZGp2b2RmbGJhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzM2MDIzMzgsImV4cCI6MjA4OTE3ODMzOH0.7pd1oAevIWY81e0DTSMBFtzSECfQNa_mOqstG_UEj-0';
-const VERSION='3.42';
+const VERSION='3.43';
 const PRECIO_CAMPANA=14900; // precio por ojo en campañas
 const TEMAS=[['grafito','Grafito y salvia'],['noche','Azul noche'],['pizarra','Pizarra y champaña'],['claro','Claro cálido']];
 const aplicarTema=t=>{try{document.documentElement.dataset.tema=t||safeLS('qx_tema')||cfg('tema','claro')}catch(e){}};
@@ -2795,7 +2795,7 @@ function vControlCamp(){
      <div style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--linea)"><div class="muted" style="font-size:12px;margin-bottom:4px"><b>Conciliación anticipo ↔ programación</b> (ojos; no cuenta a quien no tiene anticipo ni fecha)</div>
       <div style="display:flex;flex-wrap:wrap;gap:6px">${chip('✓ Anticipo y programado',cnt('cok'),cn,'cok','#15803d')}${chip('Anticipo sin programar',cnt('csp'),cn,'csp','#b45309')}${chip('Programado sin anticipo',cnt('csa'),cn,'csa','#b42318')}</div></div></div>`}).join('');
   const gb=k=>{const n=base.filter(g=>inG(k,g)).length;return `<button class="btn sm ${f===k?'':'sec'}" onclick="S.sub.ccF='${k}';render()">${CC_GRP[k][0]} <span style="opacity:.7">${n}</span></button>`};
-  let html=`<div class="row" style="align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:6px"><button class="btn sec" style="flex:0 0 auto" onclick="S.sub.cpVista='';render()">← Volver a la campaña</button><h2 style="margin:0 0 0 8px;flex:3">Control de pagos y cirugías</h2>${(()=>{const n=gemelosCamp().length;return n&&(can.programar()||can.cotizar())?`<button class="btn" style="flex:0 0 auto;background:#b45309" onclick="unificarTodos()">⚠ Unificar ${n} ojo(s) repetidos entre campañas</button>`:''})()}${puedeSubirPago()?`<button class="btn" style="flex:0 0 auto" onclick="pagosVolumen()">⬆ Captura de pagos en volumen</button>`:''}<button class="btn sec" style="flex:0 0 auto" onclick="exportControlCamp()">⬇ Exportar</button></div>
+  let html=`<div class="row" style="align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:6px"><button class="btn sec" style="flex:0 0 auto" onclick="S.sub.cpVista='';render()">← Volver a la campaña</button><h2 style="margin:0 0 0 8px;flex:3">Control de pagos y cirugías</h2>${(()=>{const n=gemelosCamp().length;return n&&(can.programar()||can.cotizar())?`<button class="btn" style="flex:0 0 auto;background:#b45309" onclick="unificarTodos()">⚠ Unificar ${n} ojo(s) repetidos entre campañas</button>`:''})()}${puedeSubirPago()?`<button class="btn" style="flex:0 0 auto" onclick="subirVarios()">📎 Subir varios comprobantes</button><button class="btn sec" style="flex:0 0 auto" onclick="pagosVolumen()">⬆ Captura en volumen (Excel)</button>`:''}<button class="btn sec" style="flex:0 0 auto" onclick="exportControlCamp()">⬇ Exportar</button></div>
    <div class="row" style="gap:10px;flex-wrap:wrap;margin-bottom:10px">${resC}</div>
    <div id="ccLista" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px">${['pago','liq','saldo','aclarar','porcomp','rech','oper','nooper','sinpago','todos'].map(gb).join('')}</div>
    <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;align-items:center"><span class="muted" style="font-size:12px">Conciliación:</span>${['cok','csp','csa'].map(gb).join('')}</div>
@@ -2812,6 +2812,75 @@ function vControlCamp(){
      ${ab?fichaCamp(g):''}</div>`}).join('')||'<div class="card empty">Sin pacientes con estos filtros.</div>';
   $('#main').innerHTML=html;
 }
+/* ---------- Varios comprobantes a la vez (campañas): leer, proponer paciente/ojo/tipo y aclarar dudas ---------- */
+function svNombre(t){const m=String(t||'').match(/(cliente|paciente|nombre|a nombre de)\s*[:.\-]?\s*([A-ZÁÉÍÓÚÑa-záéíóúñ .]{6,60})/i);return m?m[2].replace(/\s+(total|tel|fecha|rfc).*$/i,'').trim():''}
+function svPaciente(F,l){let nom=svNombre(l.texto),c=nom?pvCandidatos(F,{nom,ojo:'',cn:0,tel:''}).todos:[];
+  if(!c.length){const tx=' '+normTxt(l.texto||'').replace(/[^a-zñ ]+/g,' ')+' ';const sc=r=>r.tok.filter(t=>t.length>3&&tx.includes(' '+t+' ')).length;let best=0;F.forEach(r=>{const v=sc(r);if(v>best)best=v});if(best>=2)c=F.filter(r=>sc(r)===best)}
+  const keys=[...new Set(c.map(r=>r.k))];return {nom,rows:keys.length===1?F.filter(r=>r.k===keys[0]):c,varios:keys.length>1}}
+function svEvaluar(it,F,lote){it.dudas=[];const r=F.find(x=>x.p.id===it.rid);const l=it.lect||{};
+  if(it.error){it.dudas.push('No se pudo leer: '+it.error)}
+  if(!r){it.dudas.push(it.cand&&it.cand.length?'Elige el paciente y el ojo':'No se encontró al paciente en las campañas');return}
+  const f=pagoCamp(r.p),prev=lote.filter(o=>o!==it&&o.ok&&o.rid===it.rid&&o.idx<it.idx).reduce((a,o)=>a+num(o.monto),0),base=f.pag+prev,su=base+num(it.monto);
+  if(!(num(it.monto)>0))it.dudas.push('Captura el monto');
+  if(!it.ojoOk)it.dudas.push('Confirma el ojo: el paciente tiene '+it.cand.length+' ojos en campaña');
+  if(!it.tipo)it.dudas.push('Elige el tipo de pago');
+  if(f.tot&&su>f.tot+0.5)it.dudas.push(`Excede el total: ${money(base)} + ${money(it.monto)} = ${money(su)}`);
+  else if(it.tipo==='liquidacion'&&f.tot&&Math.abs(su-f.tot)>0.5)it.dudas.push(`Anticipo ${money(base)} + liquidación ${money(it.monto)} = ${money(su)}: no suma ${money(f.tot)}`);
+  if(l.acum!=null&&Math.abs(l.acum-su)>0.5)it.dudas.push(`La nota dice "Total pagado ${money(l.acum)}" y en el sistema quedaría ${money(su)}`);
+  if(it.folio&&folioUsado(it.folio))it.dudas.push('La referencia '+it.folio+' ya está registrada');
+  const fo=pvFolio(it.folio);if(fo&&lote.some(o=>o!==it&&o.idx<it.idx&&pvFolio(o.folio)===fo))it.dudas.push('Referencia repetida en este lote');
+  if(l.nombre_ok===false)it.dudas.push('No aparece el nombre del paciente en el comprobante')}
+function subirVarios(){if(!puedeSubirPago())return toast('Sin permiso para subir pagos',true);
+  const m=modal(`${mhead('Subir varios comprobantes de campaña')}<div class="muted" style="margin-bottom:8px">Selecciona todos los comprobantes (fotos o PDF). El sistema lee cada uno, busca al paciente, propone el ojo y el tipo de pago y revisa que anticipo + liquidación sumen el total. Los que tengan dudas quedan marcados para que elijas o escribas la aclaración.</div>
+   <input type="file" id="svA" multiple accept="image/*,application/pdf"><div id="svP" class="muted" style="margin:8px 0"></div><div id="svR"></div>`,'xl');m.dataset.lock='1';
+  const F=pvFilas();let L=[];
+  const pintar=()=>{L.forEach(it=>svEvaluar(it,F,L));const listos=L.filter(it=>it.ok&&(!it.dudas.length||(it.acl||'').trim())),nd=L.filter(it=>it.dudas.length).length;
+    m.querySelector('#svR').innerHTML=!L.length?'':`<div class="row" style="gap:6px;flex-wrap:wrap;margin:6px 0"><span class="pill p-verde">${L.filter(it=>!it.dudas.length).length} sin dudas</span><span class="pill p-amar">${nd} con dudas</span><span class="pill p-azul">A guardar: ${listos.length} · ${money(listos.reduce((a,it)=>a+num(it.monto),0))}</span></div>
+     <div style="overflow:auto;max-height:60vh"><table class="pvT"><tr><th></th><th>Comprobante</th><th>Paciente y ojo</th><th>Tipo</th><th>Monto</th><th>Folio · fecha</th><th>Revisión / aclaración</th></tr>
+     ${L.map((it,i)=>{const r=F.find(x=>x.p.id===it.rid);const op=it.cand.length?it.cand:F;return `<tr style="${it.dudas.length?'background:#fffbeb':''}">
+      <td><input type="checkbox" class="svC" data-i="${i}" ${it.ok?'checked':''}></td>
+      <td style="width:90px">${it.img?`<img src="${it.img}" style="width:80px;max-height:100px;object-fit:cover;border-radius:6px;cursor:pointer" onclick="window.open('${it.img}')">`:'<span class="pill p-azul">📄 PDF</span>'}<div class="muted" style="font-size:11px;word-break:break-all">${h(it.file.name)}</div></td>
+      <td>${it.leyendo?'<span class="spin"></span> leyendo…':`<select class="svS" data-i="${i}" style="max-width:320px"><option value="">— elegir paciente y ojo —</option>${op.map(x=>{const fx=pagoCamp(x.p);return `<option value="${x.p.id}" ${x.p.id===it.rid?'selected':''}>${h(x.p.paciente_nombre)} · ${h(x.p.ojo||'')} · ${x.cn}ª · ${x.p.dia?fCorta(x.p.dia):'sin fecha'} · pagado ${money(fx.pag)}/${money(fx.tot)}</option>`}).join('')}${it.cand.length?'<option value="*">Buscar en todos los pacientes…</option>':''}</select>${it.nomLeido?`<div class="muted" style="font-size:11px">Leído: ${h(it.nomLeido)}</div>`:''}${it.cand.length>1&&!it.ojoOk&&it.rid?`<label style="font-size:12px;text-transform:none;letter-spacing:0;color:var(--ink)"><input type="checkbox" class="svO" data-i="${i}" style="width:auto;min-height:0"> Confirmo el ojo ${h(r?.p.ojo||'')}</label>`:''}`}</td>
+      <td><select class="svT" data-i="${i}"><option value="" ${!it.tipo?'selected':''}>— elige —</option>${[['anticipo','Anticipo'],['abono','Abono'],['liquidacion','Liquidación']].map(([v,t])=>`<option value="${v}" ${it.tipo===v?'selected':''}>${t}</option>`).join('')}</select></td>
+      <td><input class="svM" data-i="${i}" type="number" value="${it.monto||''}" style="width:95px">${it.lect&&it.lect.montos&&it.lect.montos.length>1?`<div class="muted" style="font-size:11px">${it.lect.montos.slice(0,3).map(v=>money(v)).join(' · ')}</div>`:''}</td>
+      <td><input class="svF" data-i="${i}" value="${h(it.folio||'')}" style="width:90px"><div class="muted" style="font-size:11px">${it.lect?.fecha?fCorta(it.lect.fecha):''}</div></td>
+      <td>${it.dudas.map(d=>`<div style="color:#b45309">⚠ ${h(d)}</div>`).join('')||(it.leyendo?'':'<span style="color:#15803d">✓ sin dudas</span>')}${it.dudas.length&&!it.leyendo?`<input class="svX" data-i="${i}" placeholder="Aclaración (obligatoria para guardarlo)" value="${h(it.acl||'')}" style="margin-top:4px">`:''}</td></tr>`}).join('')}</table></div>
+     <div class="muted" style="font-size:12px;margin-top:6px">Se guardan los marcados. Los que tienen dudas se guardan solo si escribes la aclaración y quedan como "por aclarar". Todos quedan por comprobar para Contabilidad.</div>
+     <div class="acts"><button class="btn" id="svOk" ${listos.length&&!L.some(it=>it.leyendo)?'':'disabled'}>Guardar ${listos.length} comprobante(s) con PIN</button></div>`;
+    const I=e=>L[+e.dataset.i];
+    m.querySelectorAll('.svC').forEach(e=>e.onchange=()=>{I(e).ok=e.checked;pintar()});
+    m.querySelectorAll('.svS').forEach(e=>e.onchange=()=>{const it=I(e);if(e.value==='*'){it.cand=[];it.rid='';pintar();return}it.rid=e.value;it.ojoOk=true;pintar()});
+    m.querySelectorAll('.svO').forEach(e=>e.onchange=()=>{I(e).ojoOk=e.checked;pintar()});
+    m.querySelectorAll('.svT').forEach(e=>e.onchange=()=>{I(e).tipo=e.value;pintar()});
+    m.querySelectorAll('.svM').forEach(e=>e.onchange=()=>{I(e).monto=num(e.value);pintar()});
+    m.querySelectorAll('.svF').forEach(e=>e.onchange=()=>{I(e).folio=e.value.trim();pintar()});
+    m.querySelectorAll('.svX').forEach(e=>e.oninput=()=>{I(e).acl=e.value;const b=m.querySelector('#svOk');const n=L.filter(it=>it.ok&&(!it.dudas.length||(it.acl||'').trim())).length;b.textContent=`Guardar ${n} comprobante(s) con PIN`;b.disabled=!n||L.some(it=>it.leyendo)});
+    const b=m.querySelector('#svOk');if(b)b.onclick=()=>guardarVarios(m,L.filter(it=>it.ok&&(!it.dudas.length||(it.acl||'').trim())),F)};
+  m.querySelector('#svA').onchange=async e=>{const files=[...e.target.files];if(!files.length)return;const base=L.length;
+    files.forEach((file,j)=>L.push({idx:base+j,file,img:/^image\//.test(file.type)?URL.createObjectURL(file):null,leyendo:true,ok:true,cand:[],rid:'',tipo:'',monto:0,folio:'',acl:''}));pintar();
+    for(let j=0;j<files.length;j++){const it=L[base+j];m.querySelector('#svP').textContent=`Leyendo ${j+1} de ${files.length}…`;
+      try{const l=await leerComprobante(it.file);it.lect=l;const pc=svPaciente(F,l);it.nomLeido=pc.nom;it.cand=pc.rows;
+        l.nombre_ok=pc.rows.length?nombreEnTexto(l.texto,pc.rows[0].p.paciente_nombre):null;
+        it.monto=l.pago!=null?l.pago:(l.montos[0]||0);it.folio=l.folio||'';
+        const fits=x=>{const fx=pagoCamp(x.p),pv=L.filter(o=>o!==it&&o.rid===x.p.id&&o.idx<it.idx).reduce((a,o)=>a+num(o.monto),0);return (l.acum!=null&&Math.abs(fx.pag+pv+it.monto-l.acum)<=0.5)||(l.tipo==='liquidacion'&&fx.tot&&Math.abs(fx.pag+pv+it.monto-fx.tot)<=0.5)};
+        let el=pc.rows.filter(fits);if(!el.length&&l.tipo==='anticipo')el=pc.rows.filter(x=>pagoCamp(x.p).pag===0);
+        if(el.length===1){it.rid=el[0].p.id;it.ojoOk=true}else if(pc.rows.length===1){it.rid=pc.rows[0].p.id;it.ojoOk=true}else if(pc.rows.length){const o=(el.length?el:pc.rows).slice().sort((a,b)=>(b.activa-a.activa)||(pagoCamp(b.p).saldo-pagoCamp(a.p).saldo))[0];it.rid=o.p.id;it.ojoOk=false}
+        const r=F.find(x=>x.p.id===it.rid),fr=r?pagoCamp(r.p):null;
+        it.tipo=l.tipo||(fr&&fr.tot&&Math.abs(fr.pag+it.monto-fr.tot)<=0.5?'liquidacion':'');
+      }catch(er){it.error=er.message||'sin conexión'}it.leyendo=false;pintar()}
+    m.querySelector('#svP').textContent=`Listo: ${files.length} comprobante(s) leídos. Revisa los que tienen dudas.`;e.target.value=''};
+}
+async function guardarVarios(m,sel,F){if(!sel.length)return;const tot=sel.reduce((a,it)=>a+num(it.monto),0);
+  if(!await confirmar(`Se guardarán <b>${sel.length}</b> comprobante(s) por <b>${money(tot)}</b>${sel.filter(it=>it.dudas.length).length?`, ${sel.filter(it=>it.dudas.length).length} marcados "por aclarar"`:''}.`,'Subir comprobantes','Continuar'))return;
+  if(!await pedirPIN('Subir '+sel.length+' comprobantes · '+money(tot)))return;const b=m.querySelector('#svOk');if(b)b.disabled=true;
+  let ok=0,fal=0;for(const it of sel){const p=S.campPac.find(x=>x.id===it.rid);if(!p){fal++;continue}m.querySelector('#svP').textContent=`Guardando ${ok+fal+1} de ${sel.length}…`;
+    try{const url=await subirArchivo(it.file,'campana');const now=new Date().toISOString();const l=it.lect||{};
+      const lectura={...l,texto:undefined,coincide:(l.montos||[]).some(v=>Math.abs(v-num(it.monto))<=0.5),monto_leido:l.pago??(l.montos||[])[0]??null};
+      const c={tipo:it.tipo||(pagoCamp(p).pag>0?'abono':'anticipo'),monto:num(it.monto),metodo:(t=>/tarjeta|tdc|tdd|credito|debito|terminal/.test(t)?'Tarjeta':/transfer|spei/.test(t)?'Transferencia':/deposito/.test(t)?'Depósito':'Efectivo')(normTxt(l.texto||'')),folio:it.folio||null,fecha:l.fecha||null,url,lectura,origen:'carga múltiple',por:S.user.nombre,at:now};
+      if(it.dudas.length)c.aclaracion={problemas:it.dudas,motivo:it.acl.trim(),por:S.user.nombre,at:now};
+      const cs=[...(p.comprobantes||[]),c];await q(sb.from('qx_campana_pacientes').update({comprobantes:cs,updated_at:now}).eq('id',p.id),'Subir comprobante');p.comprobantes=cs;ok++;it.guardado=true;it.ok=false}catch(e){fal++}}
+  await logA('campana_comprobantes_varios','qx_campana_pacientes',null,{guardados:ok,fallidos:fal,total:tot});
+  toast(fal?`Se guardaron ${ok}; fallaron ${fal}`:`${ok} comprobante(s) guardados`,!!fal);if(!fal)m.remove();await loadAll();render()}
 /* ---------- Captura de pagos en volumen (campañas) ---------- */
 const XLSX_URL='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
 const pvFolio=x=>String(x||'').toUpperCase().replace(/[^A-Z0-9]/g,'').replace(/^0+/,'');
@@ -3000,7 +3069,7 @@ function vPagos(){
   const L=pagosLista(),sc=sinComprobante(),n={pend:L.filter(x=>estPago(x)==='pend').length,ok:L.filter(x=>estPago(x)==='ok').length,rech:L.filter(x=>estPago(x)==='rech').length,sin:sc.length};
   const st=subtabs('pag',[['pend',`Por comprobar${n.pend?` <span class="tcount warn">${n.pend}</span>`:''}`],['ok','Comprobados '+n.ok],['rech',`No corresponden${n.rech?` <span class="tcount crit">${n.rech}</span>`:''}`],['sin',`Sin comprobante${n.sin?` <span class="tcount warn">${n.sin}</span>`:''}`]],can.validar()?'pend':'sin');
   const qq=normTxt(S.sub.pagQ||'');
-  let html=`<div class="row" style="margin-bottom:10px;align-items:center"><h2 style="flex:3;margin:0">Pagos y comprobantes</h2>${puedeSubirPago()?'<button class="btn" style="flex:0 0 auto" onclick="subirComprobante()">＋ Subir comprobante</button>':''}</div>
+  let html=`<div class="row" style="margin-bottom:10px;align-items:center"><h2 style="flex:3;margin:0">Pagos y comprobantes</h2>${puedeSubirPago()?'<button class="btn sec" style="flex:0 0 auto" onclick="subirVarios()">📎 Varios comprobantes de campaña</button><button class="btn" style="flex:0 0 auto" onclick="subirComprobante()">＋ Subir comprobante</button>':''}</div>
    <div class="muted" style="margin-bottom:8px">Recepción sube el comprobante (foto o PDF) de cada pago de cirugía o de campaña; el sistema lee el monto, busca el nombre del paciente y revisa que la referencia no esté repetida. Contabilidad o Dirección lo marca como <b>comprobado</b> o <b>no corresponde</b>.</div>
    ${st.html}<input placeholder="Buscar paciente" value="${h(S.sub.pagQ||'')}" style="margin-bottom:10px" oninput="S.sub.pagQ=this.value;clearTimeout(window._pq);window._pq=setTimeout(()=>{render();const i=document.querySelector('#main input[placeholder=\\'Buscar paciente\\']');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}},350)">`;
   const fil=x=>!qq||normTxt(x.pac).includes(qq);
