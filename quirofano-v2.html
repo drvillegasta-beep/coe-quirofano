@@ -357,7 +357,8 @@ tr.r-crit td{background:var(--rojo2)}tr.r-crit td:first-child{box-shadow:inset 4
    ============================================================ */
 const SUPA_URL='https://ckjkdenwqicdjvodflba.supabase.co';
 const SUPA_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNramtkZW53cWljZGp2b2RmbGJhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzM2MDIzMzgsImV4cCI6MjA4OTE3ODMzOH0.7pd1oAevIWY81e0DTSMBFtzSECfQNa_mOqstG_UEj-0';
-const VERSION='3.37';
+const VERSION='3.38';
+const PRECIO_CAMPANA=14900; // precio por ojo en campañas
 const TEMAS=[['grafito','Grafito y salvia'],['noche','Azul noche'],['pizarra','Pizarra y champaña'],['claro','Claro cálido']];
 const aplicarTema=t=>{try{document.documentElement.dataset.tema=t||safeLS('qx_tema')||cfg('tema','claro')}catch(e){}};
 let sb=null;
@@ -2712,7 +2713,7 @@ function enviarCampana(cid){
   m.querySelector('#ok').onclick=async()=>{const sel=[...m.querySelectorAll('.cpO:checked')].map(x=>ops[x.value]);if(!sel.length)return toast('Elige al menos un ojo',true);
     const dia=m.querySelector('#cpD').value||null,d=dias.find(x=>x.fecha===dia);if(d&&num(d.cupo)&&usado(dia)+sel.length>num(d.cupo)&&!await confirmar('Ese día ya llenó su cupo. ¿Agregar de todos modos?'))return;
     if(!await pedirPIN('Enviar a campaña'))return;
-    const rows=sel.map(([i,o])=>{const it=c.items[i],l=it.lio?.[o];return {campana_id:camp.id,cotizacion_id:c.id,item:i,paciente_nombre:c.paciente_nombre,telefono:c.telefono1||null,expediente:c.expediente||null,ojo:o,procedimiento:it.nombre,lio_tipo:l?normTipo(l.nombre)||String(l.nombre).replace(/^LIO /i,''):null,lio_poder:l&&l.poder!==''&&l.poder!=null?num(String(l.poder).replace(/[^\d.\-]/g,'')):null,lio_modelo:l&&l.poder!==''&&l.poder!=null?(cfg('lio_modelo_calculo','')||null):null,lio_constante:l&&l.poder!==''&&l.poder!=null?constDe(cfg('lio_modelo_calculo','')):null,monto_total:costoOjoCot(c,i,o),dia,notas:m.querySelector('#cpN').value||null,comprobantes:[],creado_por:S.user.nombre}});
+    const rows=sel.map(([i,o])=>{const it=c.items[i],l=it.lio?.[o];return {campana_id:camp.id,cotizacion_id:c.id,item:i,paciente_nombre:c.paciente_nombre,telefono:c.telefono1||null,expediente:c.expediente||null,ojo:o,procedimiento:it.nombre,lio_tipo:l?normTipo(l.nombre)||String(l.nombre).replace(/^LIO /i,''):null,lio_poder:l&&l.poder!==''&&l.poder!=null?num(String(l.poder).replace(/[^\d.\-]/g,'')):null,lio_modelo:l&&l.poder!==''&&l.poder!=null?(cfg('lio_modelo_calculo','')||null):null,lio_constante:l&&l.poder!==''&&l.poder!=null?constDe(cfg('lio_modelo_calculo','')):null,monto_total:PRECIO_CAMPANA,dia,notas:m.querySelector('#cpN').value||null,comprobantes:[],creado_por:S.user.nombre}});
     try{await q(sb.from('qx_campana_pacientes').insert(rows),'Enviar a campaña');await logA('campana_alta','qx_cotizaciones',c.id,{campana:camp.nombre,ojos:rows.length});
       m.remove();toast('Enviado a '+camp.nombre);await loadAll();document.querySelectorAll('.modal').forEach(x=>x.remove());render()}catch(e){}};
 }
@@ -2735,7 +2736,7 @@ function segundoOjoCamp(){
    <input id="soQ" placeholder="Buscar paciente" style="margin:8px 0"><div class="row" style="gap:8px;margin-bottom:6px"><button type="button" class="btn sm sec" id="soT">Marcar todos</button><button type="button" class="btn sm sec" id="soN">Quitar todos</button><span class="muted" id="soC" style="align-self:center"></span></div>
    <div id="soL" style="max-height:45vh;overflow:auto"></div>
    <div class="grid2"><div><label for="soD">Día quirúrgico</label><select id="soD"><option value="">Asignar después</option>${dias.map(d=>`<option value="${d.fecha}">${fFecha(d.fecha)} · ${usado(d.fecha)}${num(d.cupo)?'/'+d.cupo:''}</option>`).join('')}</select></div>
-   <div><label for="soM">Total por ojo</label><input id="soM" type="number" inputmode="decimal" placeholder="El mismo de su campaña anterior"></div></div>
+   <div><label for="soM">Total por ojo</label><input id="soM" type="number" inputmode="decimal" placeholder="14,900 (precio de campaña)"></div></div>
    <div class="acts"><button class="btn" id="ok">Agregar a la campaña con PIN</button></div>`);
   const marcados=new Set(cand.filter(x=>x.enCot).map(x=>x.k));
   const draw=()=>{const t=normTxt(m.querySelector('#soQ').value);const l=cand.filter(x=>!t||normTxt(x.nom).includes(t));
@@ -2750,7 +2751,7 @@ function segundoOjoCamp(){
     const pod=x=>x.lio&&x.lio.poder!==''&&x.lio.poder!=null?num(String(x.lio.poder).replace(/[^\d.\-]/g,'')):null;
     const rows=sel.map(x=>({campana_id:camp.id,cotizacion_id:x.base.cotizacion_id,item:x.item,paciente_nombre:x.base.paciente_nombre,telefono:x.base.telefono||null,expediente:x.base.expediente||null,ojo:x.ojo,
       procedimiento:x.base.procedimiento,lio_tipo:x.lio?(normTipo(x.lio.nombre)||x.base.lio_tipo):x.base.lio_tipo,lio_poder:pod(x),lio_modelo:pod(x)!=null?(cfg('lio_modelo_calculo','')||null):null,lio_constante:pod(x)!=null?constDe(cfg('lio_modelo_calculo','')):null,
-      monto_total:tot!==''?num(tot):num(x.base.monto_total),dia,notas:'Segundo ojo · primer ojo ('+otra(x.ojo)+') en '+x.ant,creado_por:S.user.nombre}));
+      monto_total:tot!==''?num(tot):PRECIO_CAMPANA,dia,notas:'Segundo ojo · primer ojo ('+otra(x.ojo)+') en '+x.ant,creado_por:S.user.nombre}));
     try{await q(sb.from('qx_campana_pacientes').insert(rows),'Agregar segundo ojo');await logA('campana_alta','qx_campana_pacientes',null,{campana:camp.nombre,segundo_ojo:rows.length});
       m.remove();toast(rows.length+' ojo(s) agregados a '+camp.nombre);await loadAll();render()}catch(e){}};
 }
