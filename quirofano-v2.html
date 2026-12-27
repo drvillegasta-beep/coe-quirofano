@@ -357,7 +357,7 @@ tr.r-crit td{background:var(--rojo2)}tr.r-crit td:first-child{box-shadow:inset 4
    ============================================================ */
 const SUPA_URL='https://ckjkdenwqicdjvodflba.supabase.co';
 const SUPA_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNramtkZW53cWljZGp2b2RmbGJhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzM2MDIzMzgsImV4cCI6MjA4OTE3ODMzOH0.7pd1oAevIWY81e0DTSMBFtzSECfQNa_mOqstG_UEj-0';
-const VERSION='3.44';
+const VERSION='3.45';
 const PRECIO_CAMPANA=14900; // precio por ojo en campañas
 const TEMAS=[['grafito','Grafito y salvia'],['noche','Azul noche'],['pizarra','Pizarra y champaña'],['claro','Claro cálido']];
 const aplicarTema=t=>{try{document.documentElement.dataset.tema=t||safeLS('qx_tema')||cfg('tema','claro')}catch(e){}};
@@ -2781,8 +2781,11 @@ function vControlCamp(){
   const f=CC_GRP[S.sub.ccF]?S.sub.ccF:'pago',fc=S.sub.ccC||'todas',fo=S.sub.ccO||'',fd=S.sub.ccD||'',qq=normTxt(S.sub.ccQ||''),num1=/^\d+$/.test(fc);
   const P=num1?cpPersonas(x=>x.cn==+fc):cpPersonas();
   const enC=g=>fc!=='ambas'||g.camps.length>1;
-  const rowOk=x=>(!fo||x.p.ojo===fo)&&(!fd||(x.p.dia||'')===(fd==='sin'?'':fd));
-  const base=P.filter(g=>enC(g)&&(!qq||normTxt(g.nom).includes(qq)||g.tels.some(t=>String(t).replace(/\D/g,'').includes(qq.replace(/\D/g,'')||'#'))));
+  const fa=S.sub.ccA||'',fl=S.sub.ccL||'',fop=S.sub.ccOp||'';
+  const opPer={};(S.campPac||[]).filter(p=>!p.reprogramado_a&&p.operado&&p.ojo).forEach(p=>{const k=cpKey(p);(opPer[k]=opPer[k]||new Set()).add(p.ojo)});
+  const rowOk=x=>(!fo||x.p.ojo===fo)&&(!fd||(x.p.dia||'')===(fd==='sin'?'':fd))&&(!fa||(fa==='si'?x.pag>0:!(x.pag>0)))&&(!fl||(fl==='si'?x.liq:x.pag>0&&!x.liq));
+  const nOp=g=>(opPer[g.k]||new Set()).size;
+  const base=P.filter(g=>enC(g)&&(!fop||(fop==='0'?nOp(g)===0:nOp(g)===+fop))&&(!fa&&!fl&&!fo&&!fd||g.rows.some(rowOk))&&(!qq||normTxt(g.nom).includes(qq)||g.tels.some(t=>String(t).replace(/\D/g,'').includes(qq.replace(/\D/g,'')||'#'))));
   const inG=(k,g)=>{const [,rf,pf]=CC_GRP[k];return (!pf||pf(g))&&g.rows.some(x=>rf(x)&&rowOk(x))};
   const ojosG=(k,L)=>L.reduce((a,g)=>a+g.rows.filter(x=>CC_GRP[k][1](x)&&rowOk(x)).length,0);
   const L=base.filter(g=>inG(f,g));
@@ -2803,7 +2806,15 @@ function vControlCamp(){
     <select aria-label="Campaña" onchange="S.sub.ccC=this.value;render()" style="flex:1;min-width:150px"><option value="todas">Todas las campañas</option>${camps.map((c,i)=>`<option value="${i+1}" ${fc==String(i+1)?'selected':''}>Ingresó a la ${i+1}ª</option>`).join('')}<option value="ambas" ${fc==='ambas'?'selected':''}>En las dos campañas</option></select>
     <select aria-label="Ojo" onchange="S.sub.ccO=this.value;render()" style="flex:0 0 110px"><option value="">Ambos ojos</option><option ${fo==='OD'?'selected':''}>OD</option><option ${fo==='OI'?'selected':''}>OI</option></select>
     <select aria-label="Fecha de cirugía" onchange="S.sub.ccD=this.value;render()" style="flex:1;min-width:150px"><option value="">Cualquier fecha</option>${dias.map(d=>`<option value="${d}" ${fd===d?'selected':''}>${fFecha(d)}</option>`).join('')}<option value="sin" ${fd==='sin'?'selected':''}>Sin fecha</option></select></div>
+   <div class="card" style="padding:8px 10px;margin-bottom:10px;background:var(--bg)"><div class="muted" style="font-size:12px;margin-bottom:4px"><b>🔎 Buscador personalizado</b> · combina los filtros que quieras (se suman a los de arriba)</div>
+    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">
+     <select aria-label="Anticipo" onchange="S.sub.ccA=this.value;S.sub.ccF='todos';render()" style="flex:1;min-width:170px"><option value="">Anticipo: cualquiera</option><option value="si" ${fa==='si'?'selected':''}>Con anticipo pagado</option><option value="no" ${fa==='no'?'selected':''}>Sin anticipo</option></select>
+     <select aria-label="Segundo pago" onchange="S.sub.ccL=this.value;S.sub.ccF='todos';render()" style="flex:1;min-width:190px"><option value="">Segundo pago: cualquiera</option><option value="si" ${fl==='si'?'selected':''}>Segundo pago liquidado</option><option value="no" ${fl==='no'?'selected':''}>Con anticipo, falta liquidar</option></select>
+     <select aria-label="Operados" onchange="S.sub.ccOp=this.value;S.sub.ccF='todos';render()" style="flex:1;min-width:170px"><option value="">Operados: cualquiera</option><option value="1" ${fop==='1'?'selected':''}>Operados de un ojo</option><option value="2" ${fop==='2'?'selected':''}>Operados de los dos ojos</option><option value="0" ${fop==='0'?'selected':''}>Sin operar</option></select>
+     <button class="btn sm sec" style="flex:0 0 auto" onclick="Object.assign(S.sub,{ccQ:'',ccO:'',ccD:'',ccA:'',ccL:'',ccOp:'',ccC:'todas',ccF:'todos'});render()">Limpiar filtros</button>
+     <button class="btn sm sec" style="flex:0 0 auto" onclick="exportControlCamp(true)">⬇ Exportar resultado</button></div></div>
    <div class="muted" style="margin-bottom:6px"><b>${CC_GRP[f][0]}</b>${num1?' · '+fc+'ª campaña':fc==='ambas'?' · en las dos campañas':''}: <b>${L.length}</b> paciente(s) · <b>${ojosG(f,L)}</b> ojo(s). Toca un paciente para ver su ficha completa.</div>`;
+  window._ccSel=L.map(g=>({g,rows:g.rows.filter(x=>CC_GRP[f][1](x)&&rowOk(x))}));
   html+=L.map(g=>{const ab=S.sub.ccOpen===g.k,kk=g.k.replace(/'/g,"\\'"),rf=CC_GRP[f][1];
     return `<div class="card" style="padding:10px 12px;margin-bottom:8px"><div style="cursor:pointer;display:flex;gap:10px;align-items:flex-start" onclick="S.sub.ccOpen=S.sub.ccOpen==='${kk}'?'':'${kk}';render()">
      <div style="flex:1"><b style="font-size:16px">${h(g.nom)}</b> ${g.camps.map(n=>`<span class="pill p-azul">${n}ª</span>`).join(' ')} ${g.liq?'<span class="pill p-verde">Liquidado</span>':g.conPago?'<span class="pill p-amar">Anticipo</span>':'<span class="pill">Sin pago</span>'}${g.rech?` <span class="pill p-rojo">${g.rech} no corresponde</span>`:''}${g.porComp?` <span class="pill p-amar">${g.porComp} por revisar</span>`:''}${g.oper?` <span class="pill p-verde">✓ ${g.oper} operado(s)</span>`:''}
@@ -2977,9 +2988,9 @@ async function operadoCamp(id){const p=S.campPac.find(x=>x.id===id);if(!p)return
   if(!await confirmar(nuevo?`¿Marcar como <b>operado</b> a ${h(p.paciente_nombre)} · ojo ${h(p.ojo||'')}?`:`¿Quitar la marca de operado a ${h(p.paciente_nombre)} · ojo ${h(p.ojo||'')}?`,nuevo?'Marcar operado':'Quitar operado',nuevo?'Sí, operado':'Quitar'))return;
   const upd={operado:nuevo,operado_at:nuevo?new Date().toISOString():null,operado_por:nuevo?S.user.nombre:'No operado · '+S.user.nombre,updated_at:new Date().toISOString()};
   try{await q(sb.from('qx_campana_pacientes').update(upd).eq('id',id),'Marcar operado');Object.assign(p,upd);await logA(nuevo?'campana_operado':'campana_no_operado','qx_campana_pacientes',id,{paciente:p.paciente_nombre,ojo:p.ojo});toast(nuevo?'Marcado como operado':'Se quitó la marca');render()}catch(e){}}
-function exportControlCamp(){const camps=(S.camps||[]).slice().sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at)));
+function exportControlCamp(soloRes){const camps=(S.camps||[]).slice().sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at)));
   const rows=[['Paciente','Teléfonos','Campaña','Ojo','Fecha cirugía','LIO','Total','Pagado','Saldo','Liquidado','Operado','Conciliación','Comprobantes','Por revisar','No corresponden']];
-  cpPersonas().forEach(g=>g.rows.forEach(x=>{const cs=x.p.comprobantes||[];rows.push([g.nom,g.tels.map(fmtTel).join(' / '),x.cn+'ª '+(x.camp?.nombre||''),x.p.ojo||'',x.p.dia||'',lioTxtCamp(x.p),x.tot,x.pag,x.saldo,x.liq?'Sí':'No',x.p.operado?'Sí':'No',x.pag>0&&x.p.dia?'Anticipo y programado':x.pag>0?'Anticipo sin programar':x.p.dia?'Programado sin anticipo':'—',cs.length,cs.filter(c=>!c.rechazado_por&&!c.validado_por).length,cs.filter(c=>c.rechazado_por).length])}));
+  (soloRes&&window._ccSel?window._ccSel:cpPersonas().map(g=>({g,rows:g.rows}))).forEach(({g,rows:rr})=>rr.forEach(x=>{const cs=x.p.comprobantes||[];rows.push([g.nom,g.tels.map(fmtTel).join(' / '),x.cn+'ª '+(x.camp?.nombre||''),x.p.ojo||'',x.p.dia||'',lioTxtCamp(x.p),x.tot,x.pag,x.saldo,x.liq?'Sí':'No',x.p.operado?'Sí':'No',x.pag>0&&x.p.dia?'Anticipo y programado':x.pag>0?'Anticipo sin programar':x.p.dia?'Programado sin anticipo':'—',cs.length,cs.filter(c=>!c.rechazado_por&&!c.validado_por).length,cs.filter(c=>c.rechazado_por).length])}));
   const csv=rows.map(r=>r.map(v=>`"${String(v??'').replace(/"/g,'""')}"`).join(',')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'}));a.download='control-campanas.csv';a.click()}
 /* mismo paciente y mismo ojo en dos campañas = la misma cirugía reprogramada */
 const cnCamp=id=>{const cs=(S.camps||[]).slice().sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at)));return cs.findIndex(c=>c.id===id)+1};
