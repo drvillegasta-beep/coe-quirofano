@@ -357,7 +357,7 @@ tr.r-crit td{background:var(--rojo2)}tr.r-crit td:first-child{box-shadow:inset 4
    ============================================================ */
 const SUPA_URL='https://ckjkdenwqicdjvodflba.supabase.co';
 const SUPA_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNramtkZW53cWljZGp2b2RmbGJhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzM2MDIzMzgsImV4cCI6MjA4OTE3ODMzOH0.7pd1oAevIWY81e0DTSMBFtzSECfQNa_mOqstG_UEj-0';
-const VERSION='3.45';
+const VERSION='3.46';
 const PRECIO_CAMPANA=14900; // precio por ojo en campañas
 const TEMAS=[['grafito','Grafito y salvia'],['noche','Azul noche'],['pizarra','Pizarra y champaña'],['claro','Claro cálido']];
 const aplicarTema=t=>{try{document.documentElement.dataset.tema=t||safeLS('qx_tema')||cfg('tema','claro')}catch(e){}};
@@ -3208,7 +3208,7 @@ function analizarTexto(t){
   const re=/(\$|mxn|m\.n\.)?\s*(\d{1,3}(?:[,\s]\d{3})+(?:\.\d{1,2})?|\d{1,3}(?:\.\d{3})+(?:,\d{2})|\d+[.,]\d{2}\b|\d{3,7}\b)/gi;let m;
   while((m=re.exec(txt))){let s=m[2].replace(/\s/g,'');
     if(/^\d{1,3}(\.\d{3})+,\d{2}$/.test(s))s=s.replace(/\./g,'').replace(',','.');else s=s.replace(/,(?=\d{3}(\D|$))/g,'').replace(',','.');
-    const v=parseFloat(s);if(!(v>=50&&v<=2e6))continue;
+    const v=parseFloat(s);if(!(v>=50&&v<=2e6))continue;if(txt[m.index-1]==='/'||/^\s*\/\s*100/.test(txt.slice(m.index+m[0].length)))continue;
     const ant=txt.slice(Math.max(0,m.index-40),m.index),des=txt.slice(m.index,m.index+m[0].length+3);
     if(/\d[\/\-]\d|\d{2}:\d{2}/.test(des)||(!m[1]&&!/[.,]\d{2}$/.test(m[2])&&(/^(19|20)\d{2}$/.test(s)||/(tel|cel|cuenta|clabe|tarjeta|folio|ref|autoriz|rastreo|no\.|núm)/i.test(ant))))continue;
     let sc=0;if(m[1])sc+=3;if(/[.,]\d{2}$/.test(m[2]))sc+=1;if(clave.test(ant))sc+=3;if(/total|importe|monto/i.test(ant))sc+=1;
@@ -3220,8 +3220,13 @@ function analizarTexto(t){
     if(/total\s*pagado|pagado\s*total|acumulado|total\s*abonado/.test(l)){if(acum==null)acum=v}
     else if(/^\W*(su\s+|este\s+)?(pago|abono|importe\s+pagado)\b(?!\s*total)/.test(l)){if(pago==null)pago=v}
     else if(/^\W*total\b/.test(l)){if(total==null)total=v}});
-  const nt=normTxt(txt),tipo=/pago\s*total|liquidaci|\bliquida\b|finiquito/.test(nt)?'liquidacion':/anticipo/.test(nt)?'anticipo':/abono|pago\s*parcial/.test(nt)?'abono':null;
-  let montos=cand.map(x=>x.v);if(pago!=null)montos=[pago,...montos.filter(v=>Math.abs(v-pago)>0.005)];
+  /* el signo $ de los tickets térmicos a veces se lee como 5 u 8 ($9,900 → 59,900): se corrige con el importe en letra ("9900/100 M.N.") o con el total */
+  const lm=txt.match(/(\d{2,7}(?:[.,]\d{3})*)\s*\/\s*100\s*m\.?\s*n/i),vl=lm?pn(lm[1].replace(/[.,]/g,'')):null,okVl=vl!=null&&vl>=50&&(total==null||vl<=total+0.5);
+  const fixS=v=>{if(v==null)return v;const st=String(Math.round(v));if(/^[58]/.test(st)&&st.length>=5){const alt=+st.slice(1)+(v-Math.round(v));if((okVl&&Math.abs(alt-vl)<0.5)||(total!=null&&v>total+0.5&&alt<=total+0.5))return alt}return v};
+  pago=fixS(pago);acum=fixS(acum);if(okVl&&(pago==null||Math.abs(pago-vl)>0.5))pago=vl;
+  cand.forEach(c=>{c.v=fixS(c.v)});
+  const nt=normTxt(txt),tipo=/pago\s*total|liquidaci|\bliquida\b|finiquito|saldo\s*pendiente\s*:?\s*\$?\s*0+[.,]00/.test(nt)?'liquidacion':/anticipo/.test(nt)?'anticipo':/abono|pago\s*parcial/.test(nt)?'abono':null;
+  let montos=[...new Set(cand.map(x=>x.v))];if(pago!=null)montos=[pago,...montos.filter(v=>Math.abs(v-pago)>0.005)];
   const fo=txt.match(/(folio|nota|referencia|ref\.?|rastreo|autorizaci[oó]n|operaci[oó]n|transacci[oó]n)(?:[ \t]*(?:de[ \t]*)?(?:pago|venta|no\.?|n[uú]m\.?|de rastreo|clave))?[ \t]*[:#]*[ \t]*([A-Z0-9\-]*\d[A-Z0-9\-]{2,})/i);
   const fecha=leerFecha(txt);
   return {montos:montos.slice(0,5),folio:fo?fo[2]:null,fecha,pago,total,acum,tipo}
