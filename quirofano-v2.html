@@ -357,7 +357,7 @@ tr.r-crit td{background:var(--rojo2)}tr.r-crit td:first-child{box-shadow:inset 4
    ============================================================ */
 const SUPA_URL='https://ckjkdenwqicdjvodflba.supabase.co';
 const SUPA_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNramtkZW53cWljZGp2b2RmbGJhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzM2MDIzMzgsImV4cCI6MjA4OTE3ODMzOH0.7pd1oAevIWY81e0DTSMBFtzSECfQNa_mOqstG_UEj-0';
-const VERSION='3.46';
+const VERSION='3.47';
 const PRECIO_CAMPANA=14900; // precio por ojo en campañas
 const TEMAS=[['grafito','Grafito y salvia'],['noche','Azul noche'],['pizarra','Pizarra y champaña'],['claro','Claro cálido']];
 const aplicarTema=t=>{try{document.documentElement.dataset.tema=t||safeLS('qx_tema')||cfg('tema','claro')}catch(e){}};
@@ -2983,7 +2983,15 @@ function fichaCamp(g){const ed=can.programar()||can.cotizar();
        ${c.url?(/\.pdf($|\?)/i.test(c.url)?`<a class="pill p-azul" target="_blank" href="${h(c.url)}">📄 PDF</a>`:`<img class="thumb" src="${h(c.url)}" alt="Comprobante" onclick="window.open('${h(c.url)}')">`):'<span class="muted">sin archivo</span>'}
        <div style="flex:1"><b>${money(c.monto)}</b> · ${h({anticipo:'Anticipo',abono:'Abono',liquidacion:'Liquidación'}[c.tipo]||c.tipo||'')} · ${h(c.metodo||'')}${c.folio?' · ref. '+h(c.folio):''}${c.fecha?' · '+fCorta(c.fecha):''}${c.origen?' <span class="pill">'+h(c.origen)+'</span>':''}${c.de_campana?' <span class="pill">de la '+h(c.de_campana)+' campaña</span>':''}${c.aclaracion?' <span class="pill p-rojo" title="'+h((c.aclaracion.problemas||[]).join(' · '))+'">⚠ por aclarar: '+h(c.aclaracion.motivo||'')+'</span>':''} ${e==='ok'?'<span class="pill p-verde">✓ comprobado</span>':e==='rech'?'<span class="pill p-rojo">no corresponde</span>':'<span class="pill p-amar">por revisar</span>'} ${lectPill(c.lectura)}
         <div class="muted" style="font-size:12px">subió ${h(c.por||'')} ${c.at?fDT(c.at):''}${e==='rech'?' · '+h(c.rechazado_por)+': '+h(c.rechazo_motivo||''):''}${e==='ok'?' · comprobó '+h(c.validado_por):''}</div></div>
-       ${can.validar()&&e!=='ok'?`<button class="btn sm" onclick="comprobarPago('${p.id}:${i}')">✓</button>`:''}${can.validar()&&e==='pend'?`<button class="btn sm sec" onclick="rechazarPago('${p.id}:${i}')">No corresponde</button>`:''}</div>`}).join('')||'<div class="muted">Sin comprobantes.</div>'}</div></div>`}).join('')}</div>`}
+       ${can.validar()&&e!=='ok'?`<button class="btn sm" onclick="comprobarPago('${p.id}:${i}')">✓</button>`:''}${can.validar()&&e==='pend'?`<button class="btn sm sec" onclick="rechazarPago('${p.id}:${i}')">No corresponde</button>`:''}${S.user?.usuario==='director'?`<button class="btn sm sec" style="color:#b42318" title="Borrar comprobante (solo Director)" onclick="borrarComprobanteCamp('${p.id}',${i})">🗑 Borrar</button>`:''}</div>`}).join('')||'<div class="muted">Sin comprobantes.</div>'}</div></div>`}).join('')}</div>`}
+/* borrar un comprobante duplicado: solo el usuario director; queda respaldado en la bitácora */
+async function borrarComprobanteCamp(pid,i){if(S.user?.usuario!=='director')return toast('Solo el Director puede borrar comprobantes',true);
+  const p=S.campPac.find(x=>x.id===pid);const c=p&&(p.comprobantes||[])[i];if(!c)return;const f=pagoCamp(p),queda=f.pag-(c.rechazado_por?0:num(c.monto));
+  if(!await confirmar(`¿Borrar el comprobante de <b>${money(c.monto)}</b> · ${h(c.tipo||'')}${c.folio?' · ref. '+h(c.folio):''} de <b>${h(p.paciente_nombre)} · ojo ${h(p.ojo||'')}</b>?<br>Quedaría pagado <b>${money(queda)}</b> de ${money(f.tot)}${Math.abs(queda-f.tot)<=0.5?' · ✓ cuadra':''}.<br><span class="muted">Se guarda una copia en la bitácora.</span>`,'Borrar comprobante','Sí, borrar'))return;
+  if(!await pedirPIN('Borrar comprobante '+money(c.monto)))return;
+  const cs=(p.comprobantes||[]).filter((_,j)=>j!==i);
+  try{await q(sb.from('qx_campana_pacientes').update({comprobantes:cs,updated_at:new Date().toISOString()}).eq('id',pid),'Borrar comprobante');
+    await logA('campana_borrar_comprobante','qx_campana_pacientes',pid,{paciente:p.paciente_nombre,ojo:p.ojo,comprobante:c});p.comprobantes=cs;toast('Comprobante borrado');render()}catch(e){}}
 async function operadoCamp(id){const p=S.campPac.find(x=>x.id===id);if(!p)return;const nuevo=!p.operado;
   if(!await confirmar(nuevo?`¿Marcar como <b>operado</b> a ${h(p.paciente_nombre)} · ojo ${h(p.ojo||'')}?`:`¿Quitar la marca de operado a ${h(p.paciente_nombre)} · ojo ${h(p.ojo||'')}?`,nuevo?'Marcar operado':'Quitar operado',nuevo?'Sí, operado':'Quitar'))return;
   const upd={operado:nuevo,operado_at:nuevo?new Date().toISOString():null,operado_por:nuevo?S.user.nombre:'No operado · '+S.user.nombre,updated_at:new Date().toISOString()};
