@@ -357,7 +357,10 @@ tr.r-crit td{background:var(--rojo2)}tr.r-crit td:first-child{box-shadow:inset 4
    ============================================================ */
 const SUPA_URL='https://ckjkdenwqicdjvodflba.supabase.co';
 const SUPA_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNramtkZW53cWljZGp2b2RmbGJhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzM2MDIzMzgsImV4cCI6MjA4OTE3ODMzOH0.7pd1oAevIWY81e0DTSMBFtzSECfQNa_mOqstG_UEj-0';
-const VERSION='3.47';
+const VERSION='3.48';
+/* el signo $ de tickets térmicos se lee como 5 u 8: $14,900 → 514,900. Ningún pago de quirófano llega a 100 mil */
+const igualPesos=(v,mo)=>{if(Math.abs(v-mo)<=0.5)return true;const st=String(Math.round(v));return /^[58]/.test(st)&&st.length>=4&&Math.abs(+st.slice(1)+(v-Math.round(v))-mo)<=0.5};
+const fixPesos=v=>{if(v==null||isNaN(v))return v;const st=String(Math.round(v));if(v>=100000&&/^[58]/.test(st)){const alt=+st.slice(1)+(v-Math.round(v));if(alt>=50&&alt<100000)return alt}return v};
 const PRECIO_CAMPANA=14900; // precio por ojo en campañas
 const TEMAS=[['grafito','Grafito y salvia'],['noche','Azul noche'],['pizarra','Pizarra y champaña'],['claro','Claro cálido']];
 const aplicarTema=t=>{try{document.documentElement.dataset.tema=t||safeLS('qx_tema')||cfg('tema','claro')}catch(e){}};
@@ -3230,7 +3233,7 @@ function analizarTexto(t){
     else if(/^\W*total\b/.test(l)){if(total==null)total=v}});
   /* el signo $ de los tickets térmicos a veces se lee como 5 u 8 ($9,900 → 59,900): se corrige con el importe en letra ("9900/100 M.N.") o con el total */
   const lm=txt.match(/(\d{2,7}(?:[.,]\d{3})*)\s*\/\s*100\s*m\.?\s*n/i),vl=lm?pn(lm[1].replace(/[.,]/g,'')):null,okVl=vl!=null&&vl>=50&&(total==null||vl<=total+0.5);
-  const fixS=v=>{if(v==null)return v;const st=String(Math.round(v));if(/^[58]/.test(st)&&st.length>=5){const alt=+st.slice(1)+(v-Math.round(v));if((okVl&&Math.abs(alt-vl)<0.5)||(total!=null&&v>total+0.5&&alt<=total+0.5))return alt}return v};
+  const fixS=v=>{if(v==null)return v;v=fixPesos(v);const st=String(Math.round(v));if(/^[58]/.test(st)&&st.length>=5){const alt=+st.slice(1)+(v-Math.round(v));if((okVl&&Math.abs(alt-vl)<0.5)||(total!=null&&v>total+0.5&&alt<=total+0.5))return alt}return v};
   pago=fixS(pago);acum=fixS(acum);if(okVl&&(pago==null||Math.abs(pago-vl)>0.5))pago=vl;
   cand.forEach(c=>{c.v=fixS(c.v)});
   const nt=normTxt(txt),tipo=/pago\s*total|liquidaci|\bliquida\b|finiquito|saldo\s*pendiente\s*:?\s*\$?\s*0+[.,]00/.test(nt)?'liquidacion':/anticipo/.test(nt)?'anticipo':/abono|pago\s*parcial/.test(nt)?'abono':null;
@@ -3255,7 +3258,7 @@ function lecturaHTML(l,monto){
   if(l.leyendo)return '<div class="lect"><span class="spin"></span> Leyendo el comprobante…</div>';
   if(l.error)return `<div class="lect warn">No se pudo leer automáticamente (${h(l.error)}). Revisa el monto a mano.</div>`;
   if(!l.montos||!l.montos.length)return '<div class="lect warn">No se encontró ningún monto en el comprobante. Toma una foto más clara o revisa a mano.</div>';
-  const mo=num(monto),ok=mo>0&&l.montos.some(v=>Math.abs(v-mo)<=0.5);
+  const mo=num(monto),ok=mo>0&&l.montos.some(v=>igualPesos(v,mo));
   return `<div class="lect ${ok?'ok':mo>0?'bad':''}">${ok?`✓ El comprobante dice <b>${money(mo)}</b>: coincide con lo capturado.`:mo>0?`El comprobante dice <b>${money(l.montos[0])}</b> y capturaste <b>${money(mo)}</b>.`:`Monto leído: <b>${money(l.montos[0])}</b>.`}
    ${l.montos.length>1||!ok?`<div class="lect-c">Montos encontrados: ${l.montos.map(v=>`<button type="button" class="chipb" data-usar="${v}">${money(v)}</button>`).join('')}</div>`:''}
    ${l.nombre_ok===true?'<div class="muted">✓ Aparece el nombre del paciente</div>':l.nombre_ok===false?'<div class="muted" style="color:#9a3412">⚠ No aparece el nombre del paciente: puede estar a nombre de un familiar, verifícalo.</div>':''}
@@ -3281,12 +3284,12 @@ async function confirmarLectura(l,monto){
   if(l&&l.folio_dup&&!await confirmar(`La referencia <b>${h(l.folio)}</b> ya está registrada en otro pago. ¿Es un pago distinto?`))return null;
   if(!l||l.leyendo){if(l&&l.leyendo&&!await confirmar('Aún se está leyendo el comprobante. ¿Guardar sin esperar la verificación?'))return null;return {sin_lectura:true}}
   if(l.error||!l.montos||!l.montos.length){const mot=await pedirTexto('No se pudo leer el monto','¿Por qué se guarda sin verificar? (foto borrosa, comprobante manual…)');if(!mot)return null;return {...l,coincide:false,motivo:mot}}
-  const ok=l.montos.some(v=>Math.abs(v-num(monto))<=0.5);
+  const ok=l.montos.some(v=>igualPesos(v,num(monto)));
   if(ok)return {...l,coincide:true,monto_leido:num(monto),texto:undefined};
   const mot=await pedirTexto('El monto no coincide',`El comprobante dice ${money(l.montos[0])} y capturaste ${money(monto)}. Explica la diferencia (pago parcial, comisión, dos comprobantes…)`);if(!mot)return null;
   return {...l,coincide:false,monto_leido:l.montos[0],motivo:mot,texto:undefined};
 }
-const lectPill=l=>!l?'':l.coincide?'<span class="pill p-verde" title="Monto verificado contra el comprobante">✓ monto verificado</span>':l.sin_lectura?'<span class="pill p-amar">sin verificar</span>':`<span class="pill p-rojo" title="${h(l.motivo||'')}">⚠ comprobante dice ${l.monto_leido?money(l.monto_leido):'—'}</span>`;
+const lectPill=l=>!l?'':l.coincide?'<span class="pill p-verde" title="Monto verificado contra el comprobante">✓ monto verificado</span>':l.sin_lectura?'<span class="pill p-amar">sin verificar</span>':`<span class="pill p-rojo" title="${h(l.motivo||'')}">⚠ comprobante dice ${l.monto_leido?money(fixPesos(l.monto_leido)):'—'}</span>`;
 
 /* ============================================================
    ALERTAS DE INVENTARIO (desabasto y caducidad)
