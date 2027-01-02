@@ -4579,12 +4579,12 @@ async function cargarBitacora(){const r=await q(sb.from('qx_log').select('*').or
 /* ============================================================
    HOJA DE PROGRAMACIÓN PARA EL PACIENTE (versión de prueba)
    - Solo la emite quien tenga el permiso 'hoja_paciente' (encargada de quirófano; Dirección General siempre).
-   - No se emite sin anticipo COMPROBADO por Contabilidad: transferencia, depósito o efectivo con ficha del depositador (el efectivo suelto no cuenta).
+   - No se emite sin anticipo COMPROBADO por Contabilidad: transferencia, tarjeta, depósito o efectivo con ficha del depositador (el efectivo suelto no cuenta).
    - Cada emisión queda guardada con folio, quién y cuándo, código de verificación,
      envíos y la confirmación que hace el propio paciente desde su celular.
    Se guarda en qx_cirugias.checklist (hoja_paciente y hoja_paciente_hist); no requiere columnas nuevas.
    ============================================================ */
-const HP_METODOS=()=>String(cfg('hp_metodos','Transferencia|Depósito|Efectivo en depositador (ficha)')).split('|').map(x=>x.trim()).filter(Boolean);
+const HP_METODOS=()=>String(cfg('hp_metodos','Transferencia|Tarjeta|Depósito|Efectivo en depositador (ficha)')).split('|').map(x=>x.trim()).filter(Boolean);
 const linkHP=tok=>location.origin+location.pathname+'?hp='+tok;
 const hpTok=()=>{const a=new Uint8Array(18);crypto.getRandomValues(a);return [...a].map(x=>x.toString(36).padStart(2,'0')).join('').slice(0,28)};
 const hpNorm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
@@ -4602,7 +4602,7 @@ function hpAnticipo(c){
   if(!c.ojo)faltan.push('Ojo a operar');
   if(!cortesia){
     if(!(f.total>0))faltan.push('Costo final de la cirugía');
-    if(!conf.length)faltan.push('Anticipo comprobado por Contabilidad: transferencia, depósito o efectivo con ficha del depositador'+(porValidar.length?` (hay ${porValidar.length} por comprobar)`:'')+(otros.length?` · los pagos en ${[...new Set(otros.map(e=>e.metodo))].join(', ')} no cuentan`:''));
+    if(!conf.length)faltan.push('Anticipo comprobado por Contabilidad: transferencia, tarjeta, depósito o efectivo con ficha del depositador'+(porValidar.length?` (hay ${porValidar.length} por comprobar)`:'')+(otros.length?` · los pagos en ${[...new Set(otros.map(e=>e.metodo))].join(', ')} no cuentan`:''));
     else if(monto<f.min-0.5)faltan.push(`Anticipo mínimo de ${money(f.min)} (comprobado: ${money(monto)})`);
   }
   return {ok:!faltan.length,faltan,conf,monto,cortesia,f}
@@ -4621,7 +4621,7 @@ function hpCambios(c,s){
 }
 function hpEstadoCard(c){
   const s=(c.checklist||{}).hoja_paciente;
-  if(!s)return tiene('hoja_paciente')?`<div class="list-item" style="margin:-2px 0 10px"><span style="font-size:20px;flex:0 0 26px">📄</span><div class="grow"><b>Hoja para el paciente</b><div class="muted">${hpAnticipo(c).ok?'Lista para emitir':'Se podrá emitir cuando Contabilidad compruebe el anticipo (transferencia, depósito o ficha del depositador)'}</div></div><button class="btn sm" onclick="hojaPaciente('${c.id}')">Emitir</button></div>`:'';
+  if(!s)return tiene('hoja_paciente')?`<div class="list-item" style="margin:-2px 0 10px"><span style="font-size:20px;flex:0 0 26px">📄</span><div class="grow"><b>Hoja para el paciente</b><div class="muted">${hpAnticipo(c).ok?'Lista para emitir':'Se podrá emitir cuando Contabilidad compruebe el anticipo (transferencia, tarjeta, depósito o ficha del depositador)'}</div></div><button class="btn sm" onclick="hojaPaciente('${c.id}')">Emitir</button></div>`:'';
   const ch=hpCambios(c,s),env=s.envios||[],cf=s.confirmado;
   return `<div class="list-item" style="margin:-2px 0 10px;${ch.length?'border-color:var(--rojo);background:var(--rojo2)':''}"><span style="font-size:20px;flex:0 0 26px">📄</span><div class="grow"><b>Hoja para el paciente · ${h(s.folio)}</b>
    <div class="muted">Emitió ${h(s.emitio)} · ${fDT(s.emitido_at)} · código ${h(s.codigo)}</div>
@@ -4636,7 +4636,7 @@ async function hojaPaciente(id){
   if(s&&!hpCambios(c,s).length)return verHojaPaciente(id);
   const a=hpAnticipo(c);
   if(!a.ok){
-    modal(`${mhead('Todavía no se puede emitir')}<div class="muted" style="margin-bottom:8px">La hoja para el paciente solo se emite cuando Contabilidad comprobó el anticipo (transferencia, depósito o efectivo con ficha del depositador). Falta:</div>
+    modal(`${mhead('Todavía no se puede emitir')}<div class="muted" style="margin-bottom:8px">La hoja para el paciente solo se emite cuando Contabilidad comprobó el anticipo (transferencia, tarjeta, depósito o efectivo con ficha del depositador). Falta:</div>
     ${a.faltan.map(x=>`<div class="list-item"><span style="font-size:18px;flex:0 0 24px">⬜</span><div class="grow">${h(x)}</div></div>`).join('')}
     <div class="acts"><button class="btn sec" onclick="closeModal(this.closest('.modal'))">Entendido</button></div>`,'sm');return
   }
